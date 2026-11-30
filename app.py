@@ -1,19 +1,14 @@
 import os
-import re
-import time
-import heapq
 import secrets
-from collections import deque
 
-import psycopg2
-from flask import Flask, request, jsonify, send_from_directory, session
-from werkzeug.security import generate_password_hash, check_password_hash
+from flask import Flask, jsonify, send_from_directory, redirect
+from werkzeug.security import generate_password_hash
 
 from migrate import run_migrations
 
-from algoviz.auth import ApiError, auth_bp, require_admin, require_login
+from algoviz.auth import ApiError, auth_bp
 from algoviz.comunidade import comunidade_bp
-from algoviz.db import DB_CONF, current_user, db
+from algoviz.db import current_user, db
 from algoviz.visualizacao import viz_bp
 
 app = Flask(__name__, static_folder="static", static_url_path="/static")
@@ -61,6 +56,15 @@ def on_api_error(e):
 @app.get("/")
 def index():
     return send_from_directory(app.static_folder, "index.html")
+
+
+@app.get("/novo-post")
+def page_novo_post():
+    """Serve o editor de posts somente para administradores."""
+    user = current_user()
+    if user is None or user["role"] != "Admin":
+        return redirect("/")
+    return send_from_directory(app.static_folder, "novo_post.html")
 
 
 # Aplica as migrações pendentes (001_initial, 002_leticia_roles, ...) antes de

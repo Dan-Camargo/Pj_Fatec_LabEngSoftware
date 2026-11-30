@@ -905,3 +905,115 @@ button.small { padding: 5px 12px; font-size: 13px; border-radius: 10px; }
 @media (prefers-reduced-motion: reduce) {
   #fish-tank { display: none; }
 }
+
+/* ---------------------------- menu lateral ------------------------------ */
+.menu-toggle {
+  float: right;
+  margin-top: 8px;
+  font-size: 15px;
+  padding: 8px 14px;
+}
+.menu-toggle:hover { transform: translateY(-1px); box-shadow: 0 3px 8px rgba(20, 70, 120, 0.25); }
+
+.menu-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 9998;
+  background: rgba(20, 60, 110, 0.35);
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+}
+
+.side-menu {
+  position: fixed;
+  top: 0; right: 0; bottom: 0;
+  width: 320px;
+  max-width: 88vw;
+  z-index: 9999;
+  display: flex;
+  flex-direction: column;
+  background: rgba(255, 255, 255, 0.82);
+  -webkit-backdrop-filter: blur(26px) saturate(1.5);
+  backdrop-filter: blur(26px) saturate(1.5);
+  border-left: 1px solid rgba(150, 205, 245, 0.9);
+  box-shadow: -12px 0 40px rgba(10, 55, 110, 0.35);
+  transform: translateX(103%);
+  transition: transform 0.25s ease;
+}
+.side-menu.open { transform: none; }
+.side-menu .win-title { flex: 0 0 auto; }
+
+.menu-body { padding: 16px; overflow-y: auto; }
+.menu-h3 {
+  margin: 4px 0 10px;
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  color: #3f6b8a;
+}
+.menu-auth {
+  float: none;
+  margin: 0;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+}
+.menu-auth .hello { font-size: 16px; }
+.menu-auth .hint { text-align: center; }
+.menu-auth button { width: 100%; }
+
+.menu-nav { display: flex; flex-direction: column; gap: 6px; }
+.menu-nav button {
+  text-align: left;
+  font-size: 14px;
+  padding: 10px 12px;
+  border-radius: 12px;
+}
+
+/* botão ✕ nas barras de título das janelas */
+.win-close {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 1;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  background: rgba(255, 255, 255, 0.22);
+  color: #fff;
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+}
+.win-close:hover { background: rgba(255, 255, 255, 0.45); }
+
+/* configuração de conta */
+.account-info { display: flex; flex-direction: column; gap: 6px; }
+.acc-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 14px;
+  background: rgba(255, 255, 255, 0.5);
+  border: 1px solid rgba(150, 205, 245, 0.55);
+  border-radius: 10px;
+  padding: 7px 10px;
+}
+.acc-row span { color: #3f6b8a; }
+
+/* zona de perigo — exclusão da própria conta */
+.danger-zone {
+  background: rgba(255, 235, 230, 0.55);
+  border: 1px solid rgba(214, 120, 120, 0.5);
+  border-radius: 12px;
+  padding: 12px;
+  margin-top: 12px;
+}
+.danger-title { color: #a92626; }
+#acc-delete-panel {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed rgba(214, 120, 120, 0.55);
+}

@@ -9,7 +9,7 @@
    - Search  : aba Busca Binária
    - Grid    : aba Grafos/Caminhos (BFS, DFS, A*)
    - History : aba Histórico (lê o PostgreSQL)
-   - Auth    : login/cadastro no cabeçalho
+   - Auth    : conta do usuário (menu lateral: entrar/configurar/sair)
 
    ÍNDICE (Ctrl+F pelo número):
    00 base ($, api, toast) · 01 abas · 02 META · 03 motor sort
@@ -868,7 +868,6 @@ $("#hist-scope").addEventListener("change", () => History.load());
 const Feed = {
   view: "list",            // "list" ou "post"
   postId: null, post: null,
-  editId: null,
 
   get admin() { return Auth.user && Auth.user.role === "Admin"; },
 
@@ -879,7 +878,11 @@ const Feed = {
       $("#feed-back").classList.add("hidden");
       $("#feed-admin-actions").classList.add("hidden");
       $("#feed-content").innerHTML =
-        '<p class="hint">🔒 Entre com sua conta para acessar a comunidade.</p>';
+        '<p class="hint">🔒 A comunidade é exclusiva para quem está logado.<br>' +
+        'Crie sua conta ou entre para publicar, curtir e comentar.</p>' +
+        '<div class="btn-row"><button id="btn-feed-login" class="primary">Entrar na conta</button></div>';
+      const b = $("#btn-feed-login");
+      if (b) b.onclick = () => Auth.openLogin();
       return;
     }
     if (this.view === "post" && this.postId) return this.openPost(this.postId);
@@ -1012,44 +1015,6 @@ const Feed = {
     } catch (e) { toast(e.message, true); }
   },
 
-  openPostEditor(id = null) {
-    this.editId = id || null;
-    const p = id && this.post && this.post.id === id ? this.post : null;
-    $("#post-title").value = p ? p.title : "";
-    $("#post-body").value = p ? p.body : "";
-    $(".win-title", $("#post-modal")).textContent =
-      p ? ":: Editar postagem ::" : ":: Nova postagem ::";
-    $("#post-modal").classList.remove("hidden");
-    $("#post-title").focus();
-  },
-
-  closePostEditor() {
-    $("#post-modal").classList.add("hidden");
-    this.editId = null;
-    $("#post-title").value = "";
-    $("#post-body").value = "";
-  },
-
-  async savePost() {
-    const title = $("#post-title").value.trim();
-    const body = $("#post-body").value.trim();
-    if (!title) { toast("Dê um título ao post.", true); return; }
-    if (!body) { toast("Escreva o conteúdo do post.", true); return; }
-    try {
-      let id = this.editId;
-      if (id) {
-        await api(`/api/posts/${id}`, { method: "PUT", body: JSON.stringify({ title, body }) });
-        toast("Post atualizado! ✍");
-      } else {
-        const r = await api("/api/posts", { method: "POST", body: JSON.stringify({ title, body }) });
-        id = r.id;
-        toast("Post publicado! 🎉");
-      }
-      this.closePostEditor();
-      await this.openPost(id);
-    } catch (e) { toast(e.message, true); }
-  },
-
   async delPost(id) {
     if (!confirm("Excluir este post e todos os comentários dele?")) return;
     try {
@@ -1142,14 +1107,8 @@ const Feed = {
 
 /* ------------------------- eventos da comunidade ----------------------- */
 $("#feed-back").addEventListener("click", () => { Feed.view = "list"; Feed.loadList(); });
-$("#btn-post-novo").addEventListener("click", () => Feed.openPostEditor());
+$("#btn-post-novo").addEventListener("click", () => { window.location.href = "/novo-post"; });
 $("#btn-admin-painel").addEventListener("click", () => Feed.openAdminModal());
-
-$("#btn-post-salvar").addEventListener("click", () => Feed.savePost());
-$("#btn-post-cancelar").addEventListener("click", () => Feed.closePostEditor());
-$("#post-modal").addEventListener("click", e => {
-  if (e.target === e.currentTarget) Feed.closePostEditor();
-});
 
 $("#btn-adm-criar").addEventListener("click", () => Feed.createAdmin());
 $("#btn-adm-fechar").addEventListener("click", () => Feed.closeAdminModal());
@@ -1179,7 +1138,7 @@ $("#feed-content").addEventListener("click", async e => {
   if (like) return Feed.like(+like.dataset.like);
   if (open) return Feed.openPost(+open.dataset.open);
   if (delC) return Feed.delComment(Feed.postId, +delC.dataset.delC);
-  if (editP) return Feed.openPostEditor(+editP.dataset.editPost);
+  if (editP) { window.location.href = "/novo-post?id=" + editP.dataset.editPost; return; }
   if (delP) return Feed.delPost(+delP.dataset.delPost);
   if (promote) return Feed.promote(+promote.dataset.promote);
   if (demote) return Feed.demote(+demote.dataset.demote);
@@ -1195,8 +1154,8 @@ $("#feed-content").addEventListener("submit", async e => {
 /* ===== 10 · AUTH (login/cabeçalho) — HTML: #auth-box #overlay-* | API: /api/login /api/register /api/me
    Login simples com cookie de sessão assinado pelo Flask.
    Senhas nunca trafegam de volta: o back-end guarda apenas o hash PBKDF2.
-   Logado ou não, TODA funcionalidade continua acessível — o login serve
-   para atribuir as execuções do histórico a um usuário.
+   Qualquer pessoa navega como anônima; o login só é exigido na comunidade
+   e é feito pelo menu lateral (Conta → Entrar / Configuração / Sair).
    ====================================================================== */
 const Auth = {
   user: null,
@@ -1212,22 +1171,28 @@ const Auth = {
 
   render() {
     const box = $("#auth-box");
-    const overlay = $("#login-overlay");
     if (this.user) {
-      if (overlay) overlay.classList.add("hidden");
       const badge = this.user.role === "Admin"
         ? '<span class="role-badge" title="Administrador">👑 Admin</span>' : "";
-      box.innerHTML = `<span class="hello">👤 ${this.user.username}</span>${badge}` +
-        `<button id="btn-logout" class="ghost small">Sair</button>`;
+      box.innerHTML =
+        `<span class="hello">👤 ${this.user.username}</span>${badge}` +
+        `<button id="btn-account" class="ghost">⚙ Configuração de conta</button>` +
+        `<button id="btn-logout" class="ghost">Sair</button>`;
+      $("#btn-account").onclick = () => Account.open();
       $("#btn-logout").onclick = async () => {
         try { await api("/api/logout", { method: "POST" }); } catch (_) {}
-        this.refresh();
+        this.user = null;
+        this.render();
+        if ($("#tab-community").classList.contains("active")) Feed.load();
         toast("Você saiu. Até logo!");
       };
       $("#hist-scope").classList.remove("hidden");
     } else {
-      if (overlay) overlay.classList.remove("hidden");
-      box.innerHTML = "";
+      box.innerHTML =
+        '<p class="hint">Você está navegando como anônimo.<br>' +
+        'Entre na conta para usar a comunidade.</p>' +
+        '<button id="btn-login" class="primary">Entrar na conta</button>';
+      $("#btn-login").onclick = () => Auth.openLogin();
       $("#hist-scope").value = "all";
       $("#hist-scope").classList.add("hidden");
       const fldUser = $("#overlay-user");
@@ -1235,29 +1200,161 @@ const Auth = {
     }
   },
 
-  async submit(url, okMsg) {
+  openLogin() {
+    Menu.close();
+    this.showLogin();
+    $("#overlay-user").value = "";
+    $("#overlay-pass").value = "";
+    $("#login-overlay").classList.remove("hidden");
+    $("#overlay-user").focus();
+  },
+
+  showLogin() {
+    $("#register-view").classList.add("hidden");
+    $("#login-view").classList.remove("hidden");
+  },
+
+  showRegister() {
+    $("#login-view").classList.add("hidden");
+    $("#register-view").classList.remove("hidden");
+    ["#reg-user", "#reg-email", "#reg-pass", "#reg-conf"].forEach(s => { $(s).value = ""; });
+    $("#reg-user").focus();
+  },
+
+  async submit() {
     const username = $("#overlay-user").value.trim();
     const password = $("#overlay-pass").value;
     if (!username || !password) { toast("Informe usuário e senha.", true); return; }
     try {
-      await api(url, { method: "POST", body: JSON.stringify({ username, password }) });
-      toast(okMsg);
+      await api("/api/login", { method: "POST", body: JSON.stringify({ username, password }) });
+      $("#login-overlay").classList.add("hidden");
+      toast("Bem-vindo(a) de volta!");
+      await this.refresh();
+    } catch (e) { toast(e.message, true); }
+  },
+
+  async submitRegister() {
+    const username = $("#reg-user").value.trim();
+    const email = $("#reg-email").value.trim();
+    const password = $("#reg-pass").value;
+    const conf = $("#reg-conf").value;
+    if (!username || !password) { toast("Informe usuário e senha.", true); return; }
+    if (password !== conf) { toast("As senhas não coincidem.", true); return; }
+    try {
+      await api("/api/register", {
+        method: "POST",
+        body: JSON.stringify({ username, email, password }),
+      });
+      $("#login-overlay").classList.add("hidden");
+      toast("Conta criada! Bem-vindo(a)!");
       await this.refresh();
     } catch (e) { toast(e.message, true); }
   },
 };
 
+/* ============================= MENU LATERAL ============================= */
+const Menu = {
+  open() {
+    $("#side-menu").classList.add("open");
+    $("#side-menu").setAttribute("aria-hidden", "false");
+    $("#menu-veil").classList.remove("hidden");
+  },
+  close() {
+    $("#side-menu").classList.remove("open");
+    $("#side-menu").setAttribute("aria-hidden", "true");
+    $("#menu-veil").classList.add("hidden");
+  },
+};
+
+/* ========================== CONFIGURAÇÃO DE CONTA ======================= */
+const Account = {
+  open() {
+    if (!Auth.user) return;
+    Menu.close();
+    const u = Auth.user;
+    $("#account-info").innerHTML =
+      `<div class="acc-row"><span>Usuário</span><b>${escapeHtml(u.username)}</b></div>` +
+      `<div class="acc-row"><span>E-mail</span><b>${escapeHtml(u.email || "—")}</b></div>` +
+      `<div class="acc-row"><span>Perfil</span><b>${escapeHtml(u.role)}</b></div>`;
+    ["#acc-pass-atual", "#acc-pass-nova", "#acc-pass-conf"].forEach(s => { $(s).value = ""; });
+    this.cancelDelete();
+    $("#account-modal").classList.remove("hidden");
+  },
+
+  async savePassword() {
+    const atual = $("#acc-pass-atual").value;
+    const nova = $("#acc-pass-nova").value;
+    const conf = $("#acc-pass-conf").value;
+    if (!atual || !nova) { toast("Preencha a senha atual e a nova senha.", true); return; }
+    if (nova !== conf) { toast("A confirmação não confere com a nova senha.", true); return; }
+    try {
+      await api("/api/account/password", {
+        method: "POST",
+        body: JSON.stringify({ senha_atual: atual, nova_senha: nova }),
+      });
+      ["#acc-pass-atual", "#acc-pass-nova", "#acc-pass-conf"].forEach(s => { $(s).value = ""; });
+      toast("Senha alterada com sucesso!");
+    } catch (e) { toast(e.message, true); }
+  },
+
+  /* ------- exclusão da própria conta (com avisos e confirmação) ------- */
+  openDelete() {
+    $("#acc-del-word").value = "";
+    $("#acc-del-pass").value = "";
+    $("#acc-delete-panel").classList.remove("hidden");
+    $("#acc-del-word").focus();
+  },
+
+  cancelDelete() {
+    const p = $("#acc-delete-panel");
+    if (p) p.classList.add("hidden");
+  },
+
+  async deleteAccount() {
+    const word = $("#acc-del-word").value.trim();
+    const senha = $("#acc-del-pass").value;
+    if (word !== "EXCLUIR") { toast('Digite "EXCLUIR" para confirmar.', true); return; }
+    if (!senha) { toast("Informe sua senha para confirmar a exclusão.", true); return; }
+    try {
+      await api("/api/account", { method: "DELETE", body: JSON.stringify({ senha }) });
+      $("#account-modal").classList.add("hidden");
+      Auth.user = null;
+      Auth.render();
+      if ($("#tab-community").classList.contains("active")) Feed.load();
+      toast("Conta excluída. Até logo!");
+    } catch (e) { toast(e.message, true); }
+  },
+};
+
 document.addEventListener("DOMContentLoaded", () => {
-  const btnLogin = $("#overlay-btn-login");
-  const btnRegister = $("#overlay-btn-register");
-  if (btnLogin) btnLogin.onclick = () => Auth.submit("/api/login", "Bem-vindo(a) de volta!");
-  if (btnRegister) btnRegister.onclick = () => Auth.submit("/api/register", "Conta criada — você já está logado!");
-  // Enter nos dois campos aciona Entrar (criar conta continua só no botão).
-  const enterLogin = e => { if (e.key === "Enter") Auth.submit("/api/login", "Bem-vindo(a) de volta!"); };
-  const fldUser = $("#overlay-user");
-  const fldPass = $("#overlay-pass");
-  if (fldUser) fldUser.addEventListener("keydown", enterLogin);
-  if (fldPass) fldPass.addEventListener("keydown", enterLogin);
+  $("#btn-menu").onclick = () => Menu.open();
+  $("#menu-veil").onclick = () => Menu.close();
+  $("#overlay-btn-login").onclick = () => Auth.submit();
+  $("#btn-cancel-login").onclick = () => $("#login-overlay").classList.add("hidden");
+  $("#btn-close-login").onclick = () => $("#login-overlay").classList.add("hidden");
+  $("#btn-show-register").onclick = () => Auth.showRegister();
+  $("#btn-reg-back").onclick = () => Auth.showLogin();
+  $("#btn-register").onclick = () => Auth.submitRegister();
+  $("#login-overlay").addEventListener("keydown", e => {
+    if (e.key === "Enter" && e.target.matches("input")) {
+      e.preventDefault();
+      if (!$("#register-view").classList.contains("hidden")) Auth.submitRegister();
+      else Auth.submit();
+    }
+  });
+  $("#btn-acc-salvar").onclick = () => Account.savePassword();
+  $("#btn-close-account").onclick = () => $("#account-modal").classList.add("hidden");
+  $("#btn-acc-delete-open").onclick = () => Account.openDelete();
+  $("#btn-acc-delete-cancel").onclick = () => Account.cancelDelete();
+  $("#btn-acc-delete").onclick = () => Account.deleteAccount();
+
+  // Navegação do menu lateral reaproveita as abas do cabeçalho
+  $("#menu-nav").addEventListener("click", e => {
+    const btn = e.target.closest("[data-tab]");
+    if (!btn) return;
+    Menu.close();
+    $(`#tabs button[data-tab="${btn.dataset.tab}"]`).click();
+  });
 });
 
 /* ===== 11 · AQUÁRIO (decorativo: #fish-tank, sem API) ===== */

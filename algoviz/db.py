@@ -33,8 +33,10 @@ def current_user():
     if not uid:
         return None
     with db() as conn, conn.cursor() as cur:
-        cur.execute("SELECT id, username, role FROM users WHERE id = %s", (uid,))
+        cur.execute(
+            "SELECT id, username, email, role FROM users WHERE id = %s", (uid,))
         row = cur.fetchone()
     if row is None:
         return None
-    return {"id": row[0], "username": row[1], "role": row[2] or "Aluno"}
+    return {"id": row[0], "username": row[1], "email": row[2],
+            "role": row[3] or "Aluno"}

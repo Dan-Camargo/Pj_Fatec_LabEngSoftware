@@ -25,6 +25,7 @@ class ApiError(Exception):
 
 
 USERNAME_RE = re.compile(r"[A-Za-z0-9_]{3,30}")
+EMAIL_RE = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
 
 
 def _validate_credentials(username, password):
@@ -70,15 +71,27 @@ def api_register():
     data = request.get_json(force=True, silent=True) or {}
     username = str(data.get("username", "")).strip()
     password = str(data.get("password", ""))
+    email = str(data.get("email", "")).strip().lower()
+    if email and not EMAIL_RE.fullmatch(email):
+        return jsonify(error="E-mail inválido."), 400
     try:
-        uid = _insert_user(username, password)
+        _validate_credentials(username, password)
+        with db() as conn, conn.cursor() as cur:
+            cur.execute(
+                "INSERT INTO users (username, password_hash, email, role)"
+                " VALUES (%s,%s,%s,'Aluno')"
+                " RETURNING id",
+                (username, generate_password_hash(password), email or None),
+            )
+            uid = cur.fetchone()[0]
     except ValueError as e:
         return jsonify(error=str(e)), 400
     except psycopg2.errors.UniqueViolation:
-        return jsonify(error="Esse nome de usuário já está em uso."), 409
+        return jsonify(error="Nome de usuário ou e-mail já cadastrados."), 409
     session.clear()
     session["uid"] = uid
-    return jsonify(id=uid, username=username, role="Aluno"), 201
+    return jsonify(id=uid, username=username, email=email or None,
+                   role="Aluno"), 201
 
 
 @auth_bp.post("/api/login")
@@ -86,17 +99,20 @@ def api_login():
     data = request.get_json(force=True, silent=True) or {}
     username = str(data.get("username", "")).strip()
     password = str(data.get("password", ""))
+    if not username or not password:
+        return jsonify(error="Informe usuário e senha."), 400
     with db() as conn, conn.cursor() as cur:
-        cur.execute("SELECT id, password_hash, role FROM users WHERE username=%s",
-                    (username,))
+        cur.execute(
+            "SELECT id, username, email, password_hash, role"
+            " FROM users WHERE username=%s", (username,))
         row = cur.fetchone()
     # Mensagem genérica: não revelamos se o usuário existe ou se a senha falhou
-    if row is None or not check_password_hash(row[1], password):
+    if row is None or not check_password_hash(row[3], password):
         return jsonify(error="Usuário ou senha incorretos."), 401
     session.clear()
     session["uid"] = row[0]
-    return jsonify(id=row[0], username=username,
-                   role=(row[2] or "Aluno"))
+    return jsonify(id=row[0], username=row[1], email=row[2],
+                   role=(row[4] or "Aluno"))
 
 
 @auth_bp.post("/api/logout")
@@ -108,6 +124,61 @@ def api_logout():
 @auth_bp.get("/api/me")
 def api_me():
     return jsonify(user=current_user())
+
+
+@auth_bp.post("/api/account/password")
+def api_account_password():
+    uid = session.get("uid")
+    if not uid:
+        return jsonify(error="Faça login para continuar."), 401
+    data = request.get_json(force=True, silent=True) or {}
+    current_password = str(data.get("senha_atual", ""))
+    new_password = str(data.get("nova_senha", ""))
+    if len(new_password) < 4:
+        return jsonify(error="A nova senha deve ter pelo menos 4 caracteres."), 400
+    with db() as conn, conn.cursor() as cur:
+        cur.execute("SELECT password_hash FROM users WHERE id = %s", (uid,))
+        row = cur.fetchone()
+        if row is None or not check_password_hash(row[0], current_password):
+            return jsonify(error="Senha atual incorreta."), 400
+        cur.execute(
+            "UPDATE users SET password_hash = %s WHERE id = %s",
+            (generate_password_hash(new_password), uid))
+    return jsonify(ok=True)
+
+
+@auth_bp.delete("/api/account")
+def api_delete_account():
+    uid = session.get("uid")
+    if not uid:
+        return jsonify(error="Faça login para continuar."), 401
+    data = request.get_json(force=True, silent=True) or {}
+    password = str(data.get("senha", ""))
+    with db() as conn, conn.cursor() as cur:
+        cur.execute(
+            "SELECT username, password_hash, role FROM users WHERE id = %s",
+            (uid,))
+        row = cur.fetchone()
+        if row is None:
+            return jsonify(error="Conta não encontrada."), 404
+        username, password_hash, role = row
+        if username == "algoviz":
+            return jsonify(
+                error="A conta raiz 'algoviz' não pode ser excluída."), 403
+        if not check_password_hash(password_hash, password):
+            return jsonify(error="Senha incorreta — exclusão cancelada."), 400
+        if role == "Admin":
+            cur.execute("SELECT count(*) FROM users WHERE role = 'Admin'")
+            if cur.fetchone()[0] <= 1:
+                return jsonify(
+                    error="Promova outro administrador antes de excluir a última conta de admin."), 400
+        cur.execute("UPDATE runs SET user_id = NULL WHERE user_id = %s", (uid,))
+        cur.execute("DELETE FROM datasets WHERE user_id = %s", (uid,))
+        cur.execute(
+            "UPDATE professor SET login_id = NULL WHERE login_id = %s", (uid,))
+        cur.execute("DELETE FROM users WHERE id = %s", (uid,))
+    session.clear()
+    return jsonify(ok=True)
 
 
 # ------------------------------ gestão de admins -------------------------
