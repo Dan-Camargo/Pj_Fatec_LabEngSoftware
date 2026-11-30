@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#000066">
+<title>AlgoViz — Nova postagem</title>
+<link rel="stylesheet" href="/static/style.css?v=2029">
+<style>
+  body { display: flex; flex-direction: column; min-height: 100vh; }
+  .np-top { padding: 18px 20px 0; }
+  .np-wrap { flex: 1; display: flex; justify-content: center; align-items: flex-start; padding: 24px 16px 40px; }
+  .np-window { width: 720px; max-width: 94%; }
+  #np-body { width: 100%; min-height: 340px; resize: vertical; }
+  #np-title { width: 100%; }
+  .np-count { font-size: 11px; color: #3f6b8a; text-align: right; margin-top: 3px; }
+  .np-count.limit { color: #a92626; font-weight: bold; }
+</style>
+</head>
+<body>
+<div class="np-top">
+  <div class="brand"><h1>Algo<span>Viz</span></h1></div>
+</div>
+
+<div class="np-wrap">
+  <div class="login-window np-window">
+    <div class="win-title">:: Nova postagem ::</div>
+    <div class="login-content">
+      <label>Título
+        <input id="np-title" type="text" maxlength="120" placeholder="título do post">
+      </label>
+      <div class="np-count"><span id="np-title-count">0</span>/120</div>
+      <label>Conteúdo
+        <textarea id="np-body" rows="14" maxlength="5000" placeholder="escreva aqui..."></textarea>
+      </label>
+      <div class="np-count"><span id="np-body-count">0</span>/5000</div>
+      <div class="btn-row" style="margin-top:14px">
+        <button id="np-salvar" class="primary">Publicar ▶</button>
+        <button id="np-cancelar" class="ghost">Cancelar</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast hidden"></div>
+
+<script>
+  const $ = s => document.querySelector(s);
+  const toastTimer0 = { t: null };
+  function toast(msg, isErr = false) {
+    const t = $("#toast");
+    t.textContent = msg;
+    t.classList.toggle("err", isErr);
+    t.classList.remove("hidden");
+    clearTimeout(toastTimer0.t);
+    toastTimer0.t = setTimeout(() => t.classList.add("hidden"), 4200);
+  }
+  async function api(url, opts = {}) {
+    const resp = await fetch(url, { headers: { "Content-Type": "application/json" }, ...opts });
+    let body = {};
+    try { body = await resp.json(); } catch (_) {}
+    if (!resp.ok) throw new Error(body.error || `HTTP ${resp.status}`);
+    return body;
+  }
+
+  const editId = new URLSearchParams(location.search).get("id");
+  let busy = false;
+
+  async function boot() {
+    // A página é exclusiva de administradores (o servidor também protege a rota).
+    try {
+      const me = await api("/api/me");
+      if (!me.user || me.user.role !== "Admin") { location.replace("/"); return; }
+    } catch (_) { location.replace("/"); return; }
+
+    if (editId) {
+      $(".win-title").textContent = ":: Editar postagem ::";
+      document.title = "AlgoViz — Editar postagem";
+      $("#np-salvar").textContent = "Salvar alterações ▶";
+      try {
+        const p = await api("/api/posts/" + editId);
+        $("#np-title").value = p.title;
+        $("#np-body").value = p.body;
+      } catch (e) { toast(e.message, true); }
+    }
+    $("#np-title-count").textContent = $("#np-title").value.length;
+    $("#np-body-count").textContent = $("#np-body").value.length;
+    $("#np-title").focus();
+  }
+
+  $("#np-title").addEventListener("input", () => {
+    $("#np-title-count").textContent = $("#np-title").value.length;
+    $("#np-title-count").parentElement.classList.toggle("limit", $("#np-title").value.length >= 120);
+  });
+  $("#np-body").addEventListener("input", () => {
+    $("#np-body-count").textContent = $("#np-body").value.length;
+    $("#np-body-count").parentElement.classList.toggle("limit", $("#np-body").value.length >= 5000);
+  });
+
+  $("#np-salvar").addEventListener("click", async () => {
+    if (busy) return;
+    const title = $("#np-title").value.trim();
+    const body = $("#np-body").value.trim();
+    if (!title) { toast("Dê um título ao post.", true); return; }
+    if (!body) { toast("Escreva o conteúdo do post.", true); return; }
+    busy = true;
+    try {
+      if (editId) {
+        await api("/api/posts/" + editId, { method: "PUT", body: JSON.stringify({ title, body }) });
+        toast("Post atualizado!");
+      } else {
+        await api("/api/posts", { method: "POST", body: JSON.stringify({ title, body }) });
+        toast("Post publicado!");
+      }
+      location.replace("/");
+    } catch (e) { toast(e.message, true); busy = false; }
+  });
+
+  $("#np-cancelar").addEventListener("click", () => {
+    if (history.length > 1) history.back();
+    else location.replace("/");
+  });
+
+  boot();
+</script>
+</body>
+</html>

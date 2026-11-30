@@ -1,15 +1,15 @@
 import os
-import re
 import time
 import heapq
 import secrets
 from collections import deque
 
 import psycopg2
-from flask import Flask, request, jsonify, send_from_directory, session
-from werkzeug.security import generate_password_hash, check_password_hash
+from flask import Flask, request, jsonify, send_from_directory, redirect
+from werkzeug.security import generate_password_hash
 
 from migrate import run_migrations
+from tela_login import auth_bp, current_user, set_db_handler, USERNAME_RE
 
 DB_CONF = {
     "host": os.environ.get("PGHOST", "127.0.0.1"),
@@ -53,21 +53,8 @@ def db():
     return psycopg2.connect(**DB_CONF)
 
 
-def current_user():
-    """Devolve {id, username, role} de quem está logado na sessão, ou None.
-
-    O cookie do navegador guarda apenas o id assinado pelo Flask; aqui
-    conferimos se esse usuário ainda existe no banco.
-    """
-    uid = session.get("uid")
-    if not uid:
-        return None
-    with db() as conn, conn.cursor() as cur:
-        cur.execute("SELECT id, username, role FROM users WHERE id = %s", (uid,))
-        row = cur.fetchone()
-    if row is None:
-        return None
-    return {"id": row[0], "username": row[1], "role": row[2] or "Aluno"}
+set_db_handler(db)
+app.register_blueprint(auth_bp)
 
 
 def require_login():
@@ -85,8 +72,8 @@ def require_admin():
 
 
 # --------------------------- autenticação -----------------------------------
-
-USERNAME_RE = re.compile(r"[A-Za-z0-9_]{3,30}")
+# Toda a lógica de login (rotas /api/login, /api/logout, /api/me e o helper
+# current_user) vive em tela_login.py, registrado como blueprint acima.
 
 
 def _validate_credentials(username, password):
@@ -111,51 +98,6 @@ def _insert_user(username, password, role="Aluno"):
             (username, generate_password_hash(password), role),
         )
         return cur.fetchone()[0]
-
-
-@app.post("/api/register")
-def api_register():
-    data = request.get_json(force=True, silent=True) or {}
-    username = str(data.get("username", "")).strip()
-    password = str(data.get("password", ""))
-    try:
-        uid = _insert_user(username, password)
-    except ValueError as e:
-        return jsonify(error=str(e)), 400
-    except psycopg2.errors.UniqueViolation:
-        return jsonify(error="Esse nome de usuário já está em uso."), 409
-    session.clear()
-    session["uid"] = uid
-    return jsonify(id=uid, username=username, role="Aluno"), 201
-
-
-@app.post("/api/login")
-def api_login():
-    data = request.get_json(force=True, silent=True) or {}
-    username = str(data.get("username", "")).strip()
-    password = str(data.get("password", ""))
-    with db() as conn, conn.cursor() as cur:
-        cur.execute("SELECT id, password_hash, role FROM users WHERE username=%s",
-                    (username,))
-        row = cur.fetchone()
-    # Mensagem genérica: não revelamos se o usuário existe ou se a senha falhou
-    if row is None or not check_password_hash(row[1], password):
-        return jsonify(error="Usuário ou senha incorretos."), 401
-    session.clear()
-    session["uid"] = row[0]
-    return jsonify(id=row[0], username=username,
-                   role=(row[2] or "Aluno"))
-
-
-@app.post("/api/logout")
-def api_logout():
-    session.clear()
-    return jsonify(ok=True)
-
-
-@app.get("/api/me")
-def api_me():
-    return jsonify(user=current_user())
 
 
 class ApiError(Exception):
@@ -584,6 +526,16 @@ def on_api_error(e):
 @app.get("/")
 def index():
     return send_from_directory(app.static_folder, "index.html")
+
+
+@app.get("/novo-post")
+def page_novo_post():
+    """Página exclusiva de criação/edição de postagens da comunidade.
+    RF-12: somente administradores publicam; os demais voltam ao app."""
+    user = current_user()
+    if user is None or user["role"] != "Admin":
+        return redirect("/")
+    return send_from_directory(app.static_folder, "novo_post.html")
 
 
 @app.get("/api/meta")
