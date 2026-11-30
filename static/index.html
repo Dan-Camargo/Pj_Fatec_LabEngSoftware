@@ -5,30 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#000066">
 <title>AlgoViz — Visualizador de Algoritmos</title>
-<link rel="stylesheet" href="/static/style.css?v=2020">
+<link rel="stylesheet" href="/static/style.css?v=2030">
 </head>
 <body>
-<!-- =========================== TELA DE LOGIN =========================== -->
-<div id="login-overlay" class="login-overlay hidden">
-  <div class="login-window">
-    <div class="win-title">AlgoViz — Acesso ao Sistema</div>
-    <div class="login-content">
-      <div class="brand"><h1>Algo<span>Viz</span></h1></div>
-      <p class="login-desc">Entre com sua conta ou crie um novo registro para acessar o visualizador de algoritmos.</p>
-      <label>Usuário
-        <input id="overlay-user" type="text" placeholder="usuário" maxlength="30" autocomplete="username">
-      </label>
-      <label>Senha
-        <input id="overlay-pass" type="password" placeholder="senha" maxlength="100" autocomplete="current-password">
-      </label>
-      <div class="btn-row">
-        <button id="overlay-btn-login" class="primary">Entrar ▶</button>
-      </div>
-    </div>
-  </div>
-</div>
 
 <header>
+  <button id="btn-menu" class="menu-toggle" title="Menu" aria-label="Abrir menu">☰ Menu</button>
   <div class="brand"><h1>Algo<span>Viz</span></h1></div>
   <nav id="tabs">
     <button data-tab="community" class="active">Comunidade</button>
@@ -38,8 +20,27 @@
     <button data-tab="path">Grafos · Caminhos</button>
     <button data-tab="history">Histórico <small>(Postgres)</small></button>
   </nav>
-  <div id="auth-box" class="auth-box"></div>
 </header>
+
+<!-- ============================ MENU LATERAL =========================== -->
+<div id="menu-veil" class="menu-veil hidden"></div>
+<aside id="side-menu" class="side-menu" aria-hidden="true">
+  <div class="win-title">AlgoViz — Menu</div>
+  <div class="menu-body">
+    <h3 class="menu-h3">Conta</h3>
+    <div id="auth-box" class="auth-box menu-auth"></div>
+    <hr>
+    <h3 class="menu-h3">Navegação</h3>
+    <nav id="menu-nav" class="menu-nav">
+      <button data-tab="community">💬 Comunidade</button>
+      <button data-tab="sorting">🔢 Ordenação</button>
+      <button data-tab="race">🏁 Corrida</button>
+      <button data-tab="search">🔍 Busca Binária</button>
+      <button data-tab="path">🕸 Grafos · Caminhos</button>
+      <button data-tab="history">📚 Histórico</button>
+    </nav>
+  </div>
+</aside>
 
 <div id="toast" class="toast hidden"></div>
 
@@ -258,25 +259,6 @@
 
 </main>
 
-<!-- ========================== MODAL NOVA POSTAGEM ====================== -->
-<div id="post-modal" class="login-overlay hidden">
-  <div class="login-window">
-    <div class="win-title">:: Nova postagem ::</div>
-    <div class="login-content">
-      <label>Título
-        <input id="post-title" type="text" maxlength="120" placeholder="título do post" style="width:100%">
-      </label>
-      <label>Conteúdo
-        <textarea id="post-body" rows="8" maxlength="5000" placeholder="escreva aqui..."></textarea>
-      </label>
-      <div class="btn-row">
-        <button id="btn-post-salvar" class="primary">Publicar ▶</button>
-        <button id="btn-post-cancelar" class="ghost">Cancelar</button>
-      </div>
-    </div>
-  </div>
-</div>
-
 <!-- ========================= MODAL GERENCIAR ADMINS ==================== -->
 <div id="admin-modal" class="login-overlay hidden">
   <div class="login-window big">
@@ -305,7 +287,94 @@
   </div>
 </div>
 
-<script src="/static/app.js?v=2015"></script>
+<!-- ============================ MODAL LOGIN ============================ -->
+<div id="login-overlay" class="login-overlay hidden">
+  <div class="login-window">
+    <div class="win-title">AlgoViz — Acesso ao Sistema<button id="btn-close-login" class="win-close" title="Fechar">✕</button></div>
+    <div class="login-content">
+      <div id="login-view">
+        <p class="login-desc">Entre com seu usuário e senha para usar a comunidade e salvar seu histórico.</p>
+        <label>Usuário
+          <input id="overlay-user" type="text" placeholder="usuário" maxlength="30" autocomplete="username">
+        </label>
+        <label>Senha
+          <input id="overlay-pass" type="password" placeholder="senha" maxlength="100" autocomplete="current-password">
+        </label>
+        <div class="btn-row">
+          <button id="overlay-btn-login" class="primary">Entrar ▶</button>
+          <button id="btn-cancel-login" class="ghost">Cancelar</button>
+        </div>
+        <div class="btn-row">
+          <button id="btn-show-register" class="ghost">Criar nova conta!</button>
+        </div>
+      </div>
+      <div id="register-view" class="hidden">
+        <p class="login-desc">Crie sua conta gratuita para participar da comunidade e salvar seu histórico.</p>
+        <label>Usuário
+          <input id="reg-user" type="text" placeholder="3 a 30 caracteres (letras, números e _)" maxlength="30" autocomplete="username">
+        </label>
+        <label>E-mail <small>(opcional)</small>
+          <input id="reg-email" type="email" placeholder="voce@exemplo.com" maxlength="120" autocomplete="email">
+        </label>
+        <label>Senha
+          <input id="reg-pass" type="password" placeholder="mínimo 4 caracteres" maxlength="100" autocomplete="new-password">
+        </label>
+        <label>Confirmar senha
+          <input id="reg-conf" type="password" maxlength="100" autocomplete="new-password">
+        </label>
+        <div class="btn-row">
+          <button id="btn-register" class="primary">Criar conta ▶</button>
+          <button id="btn-reg-back" class="ghost">Voltar ao login</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ======================= MODAL CONFIGURAR CONTA ====================== -->
+<div id="account-modal" class="login-overlay hidden">
+  <div class="login-window">
+    <div class="win-title">:: Configuração da conta ::<button id="btn-close-account" class="win-close" title="Fechar">✕</button></div>
+    <div class="login-content">
+      <div id="account-info" class="account-info"></div>
+      <hr>
+      <h3 class="feed-h3">Trocar senha</h3>
+      <label>Senha atual
+        <input id="acc-pass-atual" type="password" maxlength="100" autocomplete="current-password">
+      </label>
+      <label>Nova senha
+        <input id="acc-pass-nova" type="password" maxlength="100" placeholder="mínimo 4 caracteres" autocomplete="new-password">
+      </label>
+      <label>Confirmar nova senha
+        <input id="acc-pass-conf" type="password" maxlength="100" autocomplete="new-password">
+      </label>
+      <div class="btn-row">
+        <button id="btn-acc-salvar" class="primary">Salvar senha ▶</button>
+      </div>
+      <hr>
+      <div class="danger-zone">
+        <h3 class="feed-h3 danger-title">⚠ Zona de perigo</h3>
+        <p class="hint">Excluir sua conta é <b>definitivo</b>: suas publicações, comentários e curtidas são removidos, seus conjuntos salvos são apagados e suas execuções passam a contar como anônimas. Não há como desfazer.</p>
+        <button id="btn-acc-delete-open" class="ghost danger">🗑 Excluir minha conta...</button>
+        <div id="acc-delete-panel" class="hidden">
+          <p class="hint"><b>Tem certeza absoluta?</b> Esta ação não pode ser desfeita!</p>
+          <label>Digite <b>EXCLUIR</b> para confirmar
+            <input id="acc-del-word" type="text" placeholder="EXCLUIR" autocomplete="off">
+          </label>
+          <label>Informe sua senha para confirmar sua identidade
+            <input id="acc-del-pass" type="password" maxlength="100" autocomplete="current-password">
+          </label>
+          <div class="btn-row">
+            <button id="btn-acc-delete" class="ghost danger">Excluir definitivamente</button>
+            <button id="btn-acc-delete-cancel" class="ghost">Cancelar</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="/static/app.js?v=2031"></script>
 
 <!-- ====================== AQUÁRIO FRUTIGER AERO ===================== -->
 <!-- Peixes decorativos boiando no fundo; ficam atrás do conteúdo e
