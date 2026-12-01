@@ -29,14 +29,14 @@ O app e `migrate.py` leem `PG*` do ambiente. O PostgreSQL exige TLS; `PGSSLMODE=
 
 ## GitHub Actions
 
-No repositorio, adicione:
+No repositorio, em **Settings > Environments > Actions-CD > Environment secrets**, adicione:
 
-- Repository variable `AZURE_WEBAPP_NAME`: nome exato do Web App.
-- Repository secret `AZURE_WEBAPP_PUBLISH_PROFILE`: XML do publish profile baixado na pagina **Overview** do Web App.
+- `AZURE_WEBAPP_NAME`: nome exato do Web App (`projeto-sandra`).
+- `AZURE_WEBAPP_PUBLISH_PROFILE`: XML do publish profile baixado na pagina **Overview** do Web App.
 
 Para Linux, se o download do publish profile estiver desabilitado, habilite a autenticacao basica de publicacao conforme a configuracao do App Service e defina `WEBSITE_WEBDEPLOY_USE_SCM=true` antes de baixar o profile. Guarde o XML apenas no secret do GitHub.
 
-Abra um PR para `main` para executar a validacao. Depois de configurar os recursos e secrets, o merge/push em `main` publica o pacote. O startup do `app.py` aplica as migrations pendentes.
+O workflow usa o ambiente GitHub `Actions-CD`. Abra um PR para `main` para executar a validacao. Depois do merge em `main`, publica o pacote no Azure. O startup do `app.py` aplica as migrations pendentes.
 
 ## Banco novo, sem restaurar AWS
 
