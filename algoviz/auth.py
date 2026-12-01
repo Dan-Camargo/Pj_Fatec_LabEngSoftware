@@ -26,6 +26,13 @@ class ApiError(Exception):
 
 USERNAME_RE = re.compile(r"[A-Za-z0-9_]{3,30}")
 EMAIL_RE = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
+COLOR_RE = re.compile(r"#[0-9a-fA-F]{6}")
+
+PLANOS = ("free", "premium", "institucional")
+PLANOS_PAGOS = ("premium", "institucional")
+ICONES = ("✨", "👑", "⭐", "🚀", "🐠", "💎", "🔥", "🌟", "🎓", "🧠", "🦈", "🐙")
+FONTES = ("arredondada", "classica", "tech")
+MAX_SEATS = 20
 
 
 def _validate_credentials(username, password):
@@ -80,10 +87,10 @@ def api_register():
             cur.execute(
                 "INSERT INTO users (username, password_hash, email, role)"
                 " VALUES (%s,%s,%s,'Aluno')"
-                " RETURNING id",
+                " RETURNING id, plan",
                 (username, generate_password_hash(password), email or None),
             )
-            uid = cur.fetchone()[0]
+            uid, plan = cur.fetchone()
     except ValueError as e:
         return jsonify(error=str(e)), 400
     except psycopg2.errors.UniqueViolation:
@@ -91,7 +98,7 @@ def api_register():
     session.clear()
     session["uid"] = uid
     return jsonify(id=uid, username=username, email=email or None,
-                   role="Aluno"), 201
+                   role="Aluno", plan=plan or "free"), 201
 
 
 @auth_bp.post("/api/login")
@@ -103,7 +110,7 @@ def api_login():
         return jsonify(error="Informe usuário e senha."), 400
     with db() as conn, conn.cursor() as cur:
         cur.execute(
-            "SELECT id, username, email, password_hash, role"
+            "SELECT id, username, email, password_hash, role, plan"
             " FROM users WHERE username=%s", (username,))
         row = cur.fetchone()
     # Mensagem genérica: não revelamos se o usuário existe ou se a senha falhou
@@ -112,7 +119,7 @@ def api_login():
     session.clear()
     session["uid"] = row[0]
     return jsonify(id=row[0], username=row[1], email=row[2],
-                   role=(row[4] or "Aluno"))
+                   role=(row[4] or "Aluno"), plan=row[5] or "free")
 
 
 @auth_bp.post("/api/logout")
@@ -124,6 +131,159 @@ def api_logout():
 @auth_bp.get("/api/me")
 def api_me():
     return jsonify(user=current_user())
+
+
+@auth_bp.post("/api/account/plan")
+def api_set_plan():
+    uid = session.get("uid")
+    if not uid:
+        return jsonify(error="Faça login para continuar."), 401
+    data = request.get_json(force=True, silent=True) or {}
+    plan = str(data.get("plano", "")).strip()
+    if plan not in PLANOS:
+        return jsonify(error="Plano inválido."), 400
+    with db() as conn, conn.cursor() as cur:
+        cur.execute("SELECT plan, institution_owner_id FROM users WHERE id = %s",
+                    (uid,))
+        row = cur.fetchone()
+        if row is None:
+            return jsonify(error="Conta não encontrada."), 404
+        current_plan, owner_id = row
+        current_plan = current_plan or "free"
+        if owner_id is not None and plan != current_plan:
+            return jsonify(error="Esta conta pertence a uma licença institucional;"
+                                 " apenas o titular pode gerenciá-la."), 403
+        if current_plan == plan:
+            return jsonify(error=f"Você já está no plano {plan}."), 409
+        if current_plan == "institucional" and owner_id is None and plan == "free":
+            cur.execute(
+                "UPDATE users SET plan='free', plan_since=NULL,"
+                " display_icon=NULL, display_color=NULL, display_font=NULL"
+                " WHERE institution_owner_id = %s", (uid,))
+        if plan == "free":
+            cur.execute(
+                "UPDATE users SET plan='free', plan_since=NULL,"
+                " display_icon=NULL, display_color=NULL, display_font=NULL"
+                " WHERE id = %s", (uid,))
+        else:
+            cur.execute(
+                "UPDATE users SET plan=%s, plan_since=now() WHERE id = %s",
+                (plan, uid))
+    return jsonify(ok=True, plano=plan)
+
+
+@auth_bp.put("/api/account/style")
+def api_set_style():
+    uid = session.get("uid")
+    if not uid:
+        return jsonify(error="Faça login para continuar."), 401
+    data = request.get_json(force=True, silent=True) or {}
+    icon = str(data.get("icon", "") or "").strip()
+    color = str(data.get("color", "") or "").strip()
+    font = str(data.get("font", "") or "").strip()
+    if icon and icon not in ICONES:
+        return jsonify(error="Ícone não permitido."), 400
+    if color and not COLOR_RE.fullmatch(color):
+        return jsonify(error="Cor inválida (use #RRGGBB)."), 400
+    if font and font not in FONTES:
+        return jsonify(error="Fonte inválida."), 400
+    with db() as conn, conn.cursor() as cur:
+        cur.execute("SELECT plan FROM users WHERE id = %s", (uid,))
+        row = cur.fetchone()
+        if row is None:
+            return jsonify(error="Conta não encontrada."), 404
+        if (row[0] or "free") not in PLANOS_PAGOS:
+            return jsonify(error="A personalização é exclusiva do plano Premium."), 403
+        cur.execute(
+            "UPDATE users SET display_icon=%s, display_color=%s,"
+            " display_font=%s WHERE id = %s",
+            (icon or None, color or None, font or None, uid))
+    return jsonify(ok=True)
+
+
+def _institution_owner_id(cur, uid):
+    cur.execute("SELECT plan, institution_owner_id FROM users WHERE id = %s",
+                (uid,))
+    row = cur.fetchone()
+    if row is None or row[0] != "institucional" or row[1] is not None:
+        return None
+    return uid
+
+
+@auth_bp.get("/api/institution/accounts")
+def api_institution_list():
+    uid = session.get("uid")
+    if not uid:
+        return jsonify(error="Faça login para continuar."), 401
+    with db() as conn, conn.cursor() as cur:
+        if _institution_owner_id(cur, uid) is None:
+            return jsonify(error="Apenas o titular da licença institucional"
+                                 " pode gerenciar as contas."), 403
+        cur.execute(
+            "SELECT id, username, email, created_at FROM users"
+            " WHERE institution_owner_id = %s ORDER BY id", (uid,))
+        rows = cur.fetchall()
+    return jsonify(contas=[{"id": row[0], "username": row[1],
+                            "email": row[2], "created_at": row[3].isoformat()}
+                           for row in rows])
+
+
+@auth_bp.post("/api/institution/accounts")
+def api_institution_create():
+    uid = session.get("uid")
+    if not uid:
+        return jsonify(error="Faça login para continuar."), 401
+    data = request.get_json(force=True, silent=True) or {}
+    username = str(data.get("username", "")).strip()
+    password = str(data.get("password", ""))
+    email = str(data.get("email", "")).strip().lower()
+    try:
+        _validate_credentials(username, password)
+    except ValueError as exc:
+        return jsonify(error=str(exc)), 400
+    if email and not EMAIL_RE.fullmatch(email):
+        return jsonify(error="E-mail inválido."), 400
+
+    try:
+        with db() as conn, conn.cursor() as cur:
+            if _institution_owner_id(cur, uid) is None:
+                return jsonify(error="Apenas o titular da licença institucional"
+                                     " pode criar contas."), 403
+            cur.execute("SELECT count(*) FROM users WHERE institution_owner_id = %s",
+                        (uid,))
+            if cur.fetchone()[0] >= MAX_SEATS:
+                return jsonify(error=f"Limite de {MAX_SEATS} contas da licença"
+                                     " foi atingido."), 409
+            cur.execute(
+                "INSERT INTO users (username, password_hash, email, role,"
+                " plan, institution_owner_id)"
+                " VALUES (%s,%s,%s,'Aluno','institucional',%s) RETURNING id",
+                (username, generate_password_hash(password), email or None, uid))
+            account_id = cur.fetchone()[0]
+    except psycopg2.errors.UniqueViolation:
+        return jsonify(error="Nome de usuário ou e-mail já cadastrados."), 409
+    return jsonify(id=account_id, username=username, plan="institucional"), 201
+
+
+@auth_bp.delete("/api/institution/accounts/<int:account_id>")
+def api_institution_delete(account_id):
+    uid = session.get("uid")
+    if not uid:
+        return jsonify(error="Faça login para continuar."), 401
+    with db() as conn, conn.cursor() as cur:
+        if _institution_owner_id(cur, uid) is None:
+            return jsonify(error="Apenas o titular da licença institucional"
+                                 " pode remover contas."), 403
+        cur.execute("UPDATE runs SET user_id = NULL WHERE user_id = %s", (account_id,))
+        cur.execute("DELETE FROM datasets WHERE user_id = %s", (account_id,))
+        cur.execute("UPDATE professor SET login_id = NULL WHERE login_id = %s",
+                    (account_id,))
+        cur.execute(
+            "DELETE FROM users WHERE id = %s AND institution_owner_id = %s",
+            (account_id, uid))
+        if cur.rowcount == 0:
+            return jsonify(error="Conta não encontrada nesta licença."), 404
+    return jsonify(ok=True)
 
 
 @auth_bp.post("/api/account/password")
