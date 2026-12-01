@@ -3,6 +3,21 @@
 -- case-insensitive no banco de dados.
 -- =====================================================================
 
+-- Version 003 used to create the community tables. Existing databases may
+-- already have recorded that version, so make this migration self-healing.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS email VARCHAR(120) UNIQUE;
+
+UPDATE users u
+   SET email = p.email
+  FROM professor p
+ WHERE p.login_id = u.id
+   AND u.email IS NULL;
+
+UPDATE users
+   SET email = 'algoviz@algoviz.com'
+ WHERE username = 'algoviz'
+   AND email IS NULL;
+
 -- Normaliza todos os emails da tabela users para lowercase
 UPDATE users
    SET email = lower(email)
