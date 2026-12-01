@@ -8,6 +8,7 @@ Plugado no app fino com app.register_blueprint(auth_bp).
 import re
 
 import psycopg2
+from psycopg2.extras import Json
 from flask import Blueprint, jsonify, request, session
 from werkzeug.security import check_password_hash, generate_password_hash
 
@@ -73,6 +74,16 @@ def require_admin():
     return user
 
 
+def require_institution_admin():
+    """RBAC: apenas o gestor da instituição (plano institucional ativo)."""
+    user = require_login()
+    if (user.get("role_institution") != "INSTITUTION_ADMIN"
+            or not user.get("inst_active")):
+        raise ApiError("Acesso restrito ao gestor institucional"
+                       " (requer plano institucional ativo).", 403)
+    return user
+
+
 @auth_bp.post("/api/register")
 def api_register():
     data = request.get_json(force=True, silent=True) or {}
@@ -118,8 +129,11 @@ def api_login():
         return jsonify(error="Usuário ou senha incorretos."), 401
     session.clear()
     session["uid"] = row[0]
-    return jsonify(id=row[0], username=row[1], email=row[2],
-                   role=(row[4] or "Aluno"), plan=row[5] or "free")
+    user = current_user()
+    return jsonify(id=user["id"], username=user["username"],
+                   email=user["email"], role=user["role"],
+                   plan=user["plan"], role_institution=user["role_institution"],
+                   institution=user["institution"])
 
 
 @auth_bp.post("/api/logout")
@@ -143,28 +157,47 @@ def api_set_plan():
     if plan not in PLANOS:
         return jsonify(error="Plano inválido."), 400
     with db() as conn, conn.cursor() as cur:
-        cur.execute("SELECT plan, institution_owner_id FROM users WHERE id = %s",
-                    (uid,))
+        cur.execute(
+            "SELECT plan, role_institution, username FROM users WHERE id = %s",
+            (uid,))
         row = cur.fetchone()
         if row is None:
             return jsonify(error="Conta não encontrada."), 404
-        current_plan, owner_id = row
+        current_plan, role_inst, username = row
         current_plan = current_plan or "free"
-        if owner_id is not None and plan != current_plan:
-            return jsonify(error="Esta conta pertence a uma licença institucional;"
-                                 " apenas o titular pode gerenciá-la."), 403
+        if role_inst == "INSTITUTION_MEMBER" and plan != current_plan:
+            return jsonify(error="Esta conta pertence a uma instituição;"
+                                 " apenas o gestor pode gerenciá-la."), 403
         if current_plan == plan:
             return jsonify(error=f"Você já está no plano {plan}."), 409
-        if current_plan == "institucional" and owner_id is None and plan == "free":
-            cur.execute(
-                "UPDATE users SET plan='free', plan_since=NULL,"
-                " display_icon=NULL, display_color=NULL, display_font=NULL"
-                " WHERE institution_owner_id = %s", (uid,))
         if plan == "free":
+            if current_plan == "institucional":
+                # encerra a organização e libera os membros (RBAC)
+                cur.execute(
+                    "UPDATE users SET plan='free', plan_since=NULL,"
+                    " role_institution=NULL, institution_id=NULL"
+                    " WHERE institution_id = (SELECT institution_id"
+                    " FROM users WHERE id = %s)", (uid,))
+                cur.execute("DELETE FROM institutions WHERE owner_id = %s",
+                            (uid,))
+            cur.execute("DELETE FROM user_profiles WHERE user_id = %s", (uid,))
             cur.execute(
-                "UPDATE users SET plan='free', plan_since=NULL,"
-                " display_icon=NULL, display_color=NULL, display_font=NULL"
-                " WHERE id = %s", (uid,))
+                "UPDATE users SET plan='free', plan_since=NULL WHERE id = %s",
+                (uid,))
+        elif plan == "institucional":
+            nome = str(data.get("nome", "")).strip()[:120] \
+                or f"Instituição de {username}"
+            try:
+                cur.execute(
+                    "INSERT INTO institutions (nome, owner_id)"
+                    " VALUES (%s, %s) RETURNING id", (nome, uid))
+                inst_id = cur.fetchone()[0]
+            except psycopg2.errors.UniqueViolation:
+                return jsonify(error="Você já possui uma instituição."), 409
+            cur.execute(
+                "UPDATE users SET plan=%s, plan_since=now(),"
+                " role_institution='INSTITUTION_ADMIN', institution_id=%s"
+                " WHERE id = %s", (plan, inst_id, uid))
         else:
             cur.execute(
                 "UPDATE users SET plan=%s, plan_since=now() WHERE id = %s",
@@ -194,38 +227,37 @@ def api_set_style():
             return jsonify(error="Conta não encontrada."), 404
         if (row[0] or "free") not in PLANOS_PAGOS:
             return jsonify(error="A personalização é exclusiva do plano Premium."), 403
+        customization = {}
+        if icon:
+            customization["icon"] = icon
+        if color:
+            customization["name_color"] = color
+        if font:
+            customization["name_font"] = font
         cur.execute(
-            "UPDATE users SET display_icon=%s, display_color=%s,"
-            " display_font=%s WHERE id = %s",
-            (icon or None, color or None, font or None, uid))
+            "INSERT INTO user_profiles (user_id, customization)"
+            " VALUES (%s, %s)"
+            " ON CONFLICT (user_id) DO UPDATE SET"
+            " customization = EXCLUDED.customization, updated_at = now()",
+            (uid, Json(customization)))
     return jsonify(ok=True)
-
-
-def _institution_owner_id(cur, uid):
-    cur.execute("SELECT plan, institution_owner_id FROM users WHERE id = %s",
-                (uid,))
-    row = cur.fetchone()
-    if row is None or row[0] != "institucional" or row[1] is not None:
-        return None
-    return uid
 
 
 @auth_bp.get("/api/institution/accounts")
 def api_institution_list():
-    uid = session.get("uid")
-    if not uid:
-        return jsonify(error="Faça login para continuar."), 401
+    admin = require_institution_admin()
     with db() as conn, conn.cursor() as cur:
-        if _institution_owner_id(cur, uid) is None:
-            return jsonify(error="Apenas o titular da licença institucional"
-                                 " pode gerenciar as contas."), 403
         cur.execute(
             "SELECT id, username, email, created_at FROM users"
-            " WHERE institution_owner_id = %s ORDER BY id", (uid,))
+            " WHERE institution_id = %s"
+            " AND role_institution = 'INSTITUTION_MEMBER' ORDER BY id",
+            (admin["institution_id"],))
         rows = cur.fetchall()
     return jsonify(contas=[{"id": row[0], "username": row[1],
                             "email": row[2], "created_at": row[3].isoformat()}
-                           for row in rows])
+                           for row in rows],
+                   limite=MAX_SEATS,
+                   instituicao=admin.get("institution"))
 
 
 @auth_bp.post("/api/institution/accounts")
@@ -244,25 +276,29 @@ def api_institution_create():
     if email and not EMAIL_RE.fullmatch(email):
         return jsonify(error="E-mail inválido."), 400
 
+    admin = require_institution_admin()
     try:
         with db() as conn, conn.cursor() as cur:
-            if _institution_owner_id(cur, uid) is None:
-                return jsonify(error="Apenas o titular da licença institucional"
-                                     " pode criar contas."), 403
-            cur.execute("SELECT count(*) FROM users WHERE institution_owner_id = %s",
-                        (uid,))
+            cur.execute(
+                "SELECT count(*) FROM users"
+                " WHERE institution_id = %s"
+                " AND role_institution = 'INSTITUTION_MEMBER'",
+                (admin["institution_id"],))
             if cur.fetchone()[0] >= MAX_SEATS:
                 return jsonify(error=f"Limite de {MAX_SEATS} contas da licença"
                                      " foi atingido."), 409
             cur.execute(
                 "INSERT INTO users (username, password_hash, email, role,"
-                " plan, institution_owner_id)"
-                " VALUES (%s,%s,%s,'Aluno','institucional',%s) RETURNING id",
-                (username, generate_password_hash(password), email or None, uid))
+                " plan, institution_id, role_institution)"
+                " VALUES (%s,%s,%s,'Aluno','institucional',%s,'INSTITUTION_MEMBER')"
+                " RETURNING id",
+                (username, generate_password_hash(password), email or None,
+                 admin["institution_id"]))
             account_id = cur.fetchone()[0]
     except psycopg2.errors.UniqueViolation:
         return jsonify(error="Nome de usuário ou e-mail já cadastrados."), 409
-    return jsonify(id=account_id, username=username, plan="institucional"), 201
+    return jsonify(id=account_id, username=username,
+                   role_institution="INSTITUTION_MEMBER"), 201
 
 
 @auth_bp.delete("/api/institution/accounts/<int:account_id>")
@@ -270,19 +306,19 @@ def api_institution_delete(account_id):
     uid = session.get("uid")
     if not uid:
         return jsonify(error="Faça login para continuar."), 401
+    admin = require_institution_admin()
     with db() as conn, conn.cursor() as cur:
-        if _institution_owner_id(cur, uid) is None:
-            return jsonify(error="Apenas o titular da licença institucional"
-                                 " pode remover contas."), 403
-        cur.execute("UPDATE runs SET user_id = NULL WHERE user_id = %s", (account_id,))
+        cur.execute("UPDATE runs SET user_id = NULL WHERE user_id = %s",
+                    (account_id,))
         cur.execute("DELETE FROM datasets WHERE user_id = %s", (account_id,))
         cur.execute("UPDATE professor SET login_id = NULL WHERE login_id = %s",
                     (account_id,))
         cur.execute(
-            "DELETE FROM users WHERE id = %s AND institution_owner_id = %s",
-            (account_id, uid))
+            "DELETE FROM users WHERE id = %s AND institution_id = %s"
+            " AND role_institution = 'INSTITUTION_MEMBER'",
+            (account_id, admin["institution_id"]))
         if cur.rowcount == 0:
-            return jsonify(error="Conta não encontrada nesta licença."), 404
+            return jsonify(error="Conta não encontrada nesta instituição."), 404
     return jsonify(ok=True)
 
 
@@ -316,12 +352,12 @@ def api_delete_account():
     password = str(data.get("senha", ""))
     with db() as conn, conn.cursor() as cur:
         cur.execute(
-            "SELECT username, password_hash, role FROM users WHERE id = %s",
-            (uid,))
+            "SELECT username, password_hash, role, institution_id,"
+            " role_institution FROM users WHERE id = %s", (uid,))
         row = cur.fetchone()
         if row is None:
             return jsonify(error="Conta não encontrada."), 404
-        username, password_hash, role = row
+        username, password_hash, role, inst_id, role_inst = row
         if username == "algoviz":
             return jsonify(
                 error="A conta raiz 'algoviz' não pode ser excluída."), 403
@@ -332,6 +368,12 @@ def api_delete_account():
             if cur.fetchone()[0] <= 1:
                 return jsonify(
                     error="Promova outro administrador antes de excluir a última conta de admin."), 400
+        if role_inst == "INSTITUTION_ADMIN" and inst_id is not None:
+            # libera os membros antes de encerrar a organização (cascade)
+            cur.execute(
+                "UPDATE users SET plan='free', plan_since=NULL,"
+                " role_institution=NULL, institution_id=NULL"
+                " WHERE institution_id = %s", (inst_id,))
         cur.execute("UPDATE runs SET user_id = NULL WHERE user_id = %s", (uid,))
         cur.execute("DELETE FROM datasets WHERE user_id = %s", (uid,))
         cur.execute(

@@ -1271,9 +1271,18 @@ const Auth = {
         `<div class="menu-plan">${planChip(u)}${badge}</div>` +
         (isPaid(u) ? "" : '<button id="btn-plan" class="primary">✨ Obter acesso premium</button>') +
         `<button id="btn-account" class="ghost">⚙ Configuração de conta</button>` +
+        (isPaid(u) ? '<button id="btn-persona" class="ghost btn-persona" title="Personalização do perfil">' +
+          '<span class="bp-label">✨ Personalização — como está:</span>' +
+          `<span class="bp-preview">${avatarHtml(u)}${authorNameHtml(u)}</span></button>` : "") +
+        (u.role_institution === "INSTITUTION_ADMIN" && u.inst_active
+          ? '<button id="btn-inst-gestao" class="ghost">🏛 Gestão institucional</button>' : "") +
         (isPaid(u) ? '<button id="btn-plan-cancel" class="ghost small">Cancelar assinatura</button>' : "") +
         '<button id="btn-logout" class="ghost">Sair</button>';
       $("#btn-account").onclick = () => Account.open();
+      const btnPersona = $("#btn-persona");
+      if (btnPersona) btnPersona.onclick = () => Personalizacao.open();
+      const btnGest = $("#btn-inst-gestao");
+      if (btnGest) btnGest.onclick = () => { window.location.href = "/gestao-institucional"; };
       const btnPlan = $("#btn-plan");
       if (btnPlan) btnPlan.onclick = () => Checkout.open();
       const btnCancel = $("#btn-plan-cancel");
@@ -1297,16 +1306,6 @@ const Auth = {
       const fldUser = $("#overlay-user");
       if (fldUser) fldUser.focus();
     }
-    this.renderExtras();
-  },
-
-  renderExtras() {
-    const paid = isPaid(this.user);
-    const owner = !!this.user && this.user.plan === "institucional" && !this.user.inst_owner;
-    $("#personalizacao-section").classList.toggle("hidden", !paid);
-    $("#institution-section").classList.toggle("hidden", !owner);
-    if (paid) Personalizacao.render();
-    if (owner) Institution.load();
   },
 
   openLogin() {
@@ -1384,7 +1383,9 @@ const Account = {
     $("#account-info").innerHTML =
       `<div class="acc-row"><span>Usuário</span><b>${escapeHtml(u.username)}</b></div>` +
       `<div class="acc-row"><span>E-mail</span><b>${escapeHtml(u.email || "—")}</b></div>` +
-      `<div class="acc-row"><span>Perfil</span><b>${escapeHtml(u.role)}</b></div>`;
+      `<div class="acc-row"><span>Perfil</span><b>${escapeHtml(u.role)}</b></div>` +
+      `<div class="acc-row"><span>Plano</span><b>${planChip(u)}</b></div>` +
+      (u.institution ? `<div class="acc-row"><span>Instituição</span><b>${escapeHtml(u.institution)}</b></div>` : "");
     ["#acc-pass-atual", "#acc-pass-nova", "#acc-pass-conf"].forEach(s => { $(s).value = ""; });
     this.cancelDelete();
     $("#account-modal").classList.remove("hidden");
@@ -1439,10 +1440,23 @@ const Account = {
 const Personalizacao = {
   sel: { icon: "", color: "", font: "" },
 
-  render() {
+  open() {
+    if (!isPaid(Auth.user)) { toast("A personalização é exclusiva do plano Premium.", true); return; }
+    Menu.close();
+    // inicializa a seleção a partir do que está persistido no banco
+    // (feito SOMENTE aqui: o render() abaixo jamais reseta this.sel,
+    //  senão o clique do usuário seria descartado antes de salvar)
     const u = Auth.user;
     this.sel = { icon: (u && u.icon) || "", color: (u && u.color) || "",
                  font: (u && u.font) || "" };
+    this.render();
+    $("#personalizacao-modal").classList.remove("hidden");
+  },
+
+  close() { $("#personalizacao-modal").classList.add("hidden"); },
+
+  render() {
+    // usa this.sel corrente (mutado pelos cliques); não resetar aqui!
     $("#p-icons").innerHTML = STYLE_ICONS.map(i =>
       `<button type="button" data-i="${i}" class="${this.sel.icon === i ? "sel" : ""}">${i}</button>`).join("");
     $("#p-colors").innerHTML = STYLE_COLORS.map(c =>
@@ -1460,55 +1474,26 @@ const Personalizacao = {
     pick("#p-icons", "i", "icon");
     pick("#p-colors", "c", "color");
     pick("#p-fonts", "f", "font");
+    this.updatePreview();
+  },
+
+  updatePreview() {
+    // mostra como o nome ficaria com a seleção atual (feedback do clique);
+    // campos vazios caem no visual padrão do plano
+    const u = Auth.user;
+    if (!u) return;
+    const p = { ...u, icon: this.sel.icon, color: this.sel.color, font: this.sel.font };
+    const box = $("#p-preview");
+    if (box) box.innerHTML = `${avatarHtml(p)}${authorNameHtml(p)}`;
   },
 
   async save(vals) {
     if (!isPaid(Auth.user)) { toast("A personalização é exclusiva do plano Premium.", true); return; }
     try {
       await api("/api/account/style", { method: "PUT", body: JSON.stringify(vals) });
+      this.close();
       toast("Personalização salva! ✨");
       await Auth.refresh();
-    } catch (e) { toast(e.message, true); }
-  },
-};
-
-/* --------------- contas da licença institucional (titular) -------------- */
-const Institution = {
-  async load() {
-    if (!Auth.user || Auth.user.plan !== "institucional" || Auth.user.inst_owner) return;
-    try {
-      const { contas } = await api("/api/institution/accounts");
-      $("#inst-count").textContent = contas.length ? `(${contas.length} conta(s))` : "";
-      $("#inst-list").innerHTML = contas.length ? contas.map(c =>
-        `<li class="inst-item"><b>${escapeHtml(c.username)}</b>` +
-        `<small>${escapeHtml(c.email || "sem e-mail")}</small>` +
-        `<button class="ghost small" data-inst-del="${c.id}" title="Remover conta">🗑</button></li>`).join("") :
-        '<li class="hint">Nenhuma conta criada ainda pela sua licença.</li>';
-    } catch (e) { toast(e.message, true); }
-  },
-
-  async create() {
-    const username = $("#inst-user").value.trim();
-    const password = $("#inst-pass").value;
-    const email = $("#inst-email").value.trim();
-    if (!username || !password) { toast("Informe usuário e senha da nova conta.", true); return; }
-    try {
-      await api("/api/institution/accounts", {
-        method: "POST",
-        body: JSON.stringify({ username, password, email }),
-      });
-      $("#inst-user").value = ""; $("#inst-pass").value = ""; $("#inst-email").value = "";
-      toast("Conta institucional criada! 🏛");
-      this.load();
-    } catch (e) { toast(e.message, true); }
-  },
-
-  async remove(id) {
-    if (!confirm("Remover esta conta da sua licença institucional?")) return;
-    try {
-      await api(`/api/institution/accounts/${id}`, { method: "DELETE" });
-      toast("Conta removida da licença.");
-      this.load();
     } catch (e) { toast(e.message, true); }
   },
 };
@@ -1587,13 +1572,10 @@ document.addEventListener("DOMContentLoaded", () => {
   $("#ck-confirmar").onclick = () => Checkout.confirm();
   $("#ck-cancelar").onclick = () => Checkout.close();
   $("#btn-close-checkout").onclick = () => Checkout.close();
+  $("#btn-close-persona").onclick = () => Personalizacao.close();
   $("#btn-style-save").onclick = () => Personalizacao.save(Personalizacao.sel);
   $("#btn-style-reset").onclick = () => Personalizacao.save({ icon: "", color: "", font: "" });
-  $("#btn-inst-criar").onclick = () => Institution.create();
-  $("#inst-list").addEventListener("click", e => {
-    const b = e.target.closest("[data-inst-del]");
-    if (b) Institution.remove(+b.dataset.instDel);
-  });
+
 
   // Navegação do menu lateral reaproveita as abas do cabeçalho
   $("#menu-nav").addEventListener("click", e => {
