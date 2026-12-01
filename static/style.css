@@ -767,6 +767,7 @@ button.small { padding: 5px 12px; font-size: 13px; border-radius: 10px; }
   text-shadow: 0 1px 0 rgba(255, 255, 255, 0.7);
 }
 .feed-post-excerpt { position: relative; margin: 0 0 10px; color: #3f5f78; line-height: 1.5; }
+.pinned-badge { display: inline-block; margin: 0 0 8px; padding: 3px 9px; border-radius: 999px; background: #fff0c2; color: #815b00; font-size: 12px; font-weight: 700; }
 .feed-post-body {
   position: relative;
   color: #1c3a52;

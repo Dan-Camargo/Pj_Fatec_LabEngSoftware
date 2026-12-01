@@ -976,11 +976,13 @@ const Feed = {
         a.className = "feed-post";
         a.dataset.open = p.id;
         a.innerHTML = `
+          ${p.is_pinned ? '<span class="pinned-badge">📌 Fixado</span>' : ""}
           <h3 class="feed-post-title">${escapeHtml(p.title)}</h3>
           <p class="feed-post-excerpt">${escapeHtml(p.excerpt.replace(/\[\[giphy:[A-Za-z0-9_-]{1,128}\]\]/g, "[GIF]")).replace(/\n/g, "<br>")}</p>
           <div class="feed-post-meta">
             ${authorNameHtml(p.author, '👤 ')}
             <span>🕒 ${new Date(p.created_at).toLocaleString("pt-BR")}</span>
+            ${this.admin ? `<button class="ghost small" data-pin="${p.id}" data-pinned="${Boolean(p.is_pinned)}">📌 ${p.is_pinned ? "Desafixar" : "Fixar"}</button>` : ""}
             <button class="ghost small" data-like="${p.id}" title="Curtir">
               ${p.liked_by_me ? "❤" : "🤍"} <b>${fmtInt(p.like_count)}</b>
             </button>
@@ -1013,8 +1015,10 @@ const Feed = {
           <span>🕒 ${new Date(p.created_at).toLocaleString("pt-BR")}</span>
         </div>
         <div class="feed-post-body">${renderPostBody(p.body)}</div>
+        ${p.is_pinned ? '<span class="pinned-badge">📌 Fixado</span>' : ""}
         ${this.admin ? `
           <div class="btn-row">
+            <button class="ghost small" data-pin="${p.id}" data-pinned="${Boolean(p.is_pinned)}">📌 ${p.is_pinned ? "Desafixar" : "Fixar"}</button>
             <button class="ghost small" data-edit-post="${p.id}">✏ Editar</button>
             <button class="ghost small danger" data-del-post="${p.id}">🗑 Excluir</button>
           </div>` : ""}
@@ -1077,6 +1081,18 @@ const Feed = {
       await api(`/api/posts/${pid}/comments/${cid}`, { method: "DELETE" });
       toast("Comentário excluído.");
       await this.openPost(pid);
+    } catch (e) { toast(e.message, true); }
+  },
+
+  async togglePin(id, isPinned) {
+    try {
+      await api(`/api/posts/${id}/pin`, {
+        method: "PUT",
+        body: JSON.stringify({ pinned: !isPinned }),
+      });
+      toast(isPinned ? "Post desafixado." : "Post fixado no topo.");
+      if (this.view === "post") await this.openPost(id);
+      else await this.loadList();
     } catch (e) { toast(e.message, true); }
   },
 
@@ -1193,6 +1209,7 @@ $("#admin-modal").addEventListener("click", e => {
 
 // Delegação de cliques dentro do conteúdo do feed (lista + detalhe).
 $("#feed-content").addEventListener("click", async e => {
+  const pin = e.target.closest("[data-pin]");
   const like = e.target.closest("[data-like]");
   const open = e.target.closest("[data-open]");
   const delC = e.target.closest("[data-del-c]");
@@ -1200,6 +1217,11 @@ $("#feed-content").addEventListener("click", async e => {
   const delP = e.target.closest("[data-del-post]");
   const promote = e.target.closest("[data-promote]");
   const demote = e.target.closest("[data-demote]");
+  if (pin) {
+    e.preventDefault();
+    e.stopPropagation();
+    return Feed.togglePin(+pin.dataset.pin, pin.dataset.pinned === "true");
+  }
   if (like) return Feed.like(+like.dataset.like);
   if (open) return Feed.openPost(+open.dataset.open);
   if (delC) return Feed.delComment(Feed.postId, +delC.dataset.delC);

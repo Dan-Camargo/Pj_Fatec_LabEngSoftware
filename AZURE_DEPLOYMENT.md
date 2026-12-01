@@ -43,6 +43,6 @@ O workflow usa o ambiente GitHub `Actions-CD`. Abra um PR para `main` para execu
 
 ## Banco novo, sem restaurar AWS
 
-Como os dados antigos nao serao recuperados, crie o banco `algoviz` vazio. No primeiro startup, `app.py` aplica as migrations `001` a `005` e cria a conta raiz `algoviz`; a senha vem de `ADMIN_INITIAL_PASSWORD`. Nenhum dado ou conta da AWS sera copiado.
+Como os dados antigos nao serao recuperados, crie o banco `algoviz` vazio. No primeiro startup, `app.py` aplica as migrations pendentes, incluindo monetizacao (`006`) e posts fixados (`007`), e cria a conta raiz `algoviz`; a senha vem de `ADMIN_INITIAL_PASSWORD`. Nenhum dado ou conta da AWS sera copiado.
 
 Confira o custo estimado de App Service e PostgreSQL no Cost Management do Azure; o credito Azure for Students e limitado e os recursos podem continuar cobrando quando o credito acabar.
