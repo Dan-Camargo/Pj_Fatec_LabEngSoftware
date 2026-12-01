@@ -56,6 +56,25 @@ function escapeHtml(s) {
   }[ch]));
 }
 
+function renderPostBody(body) {
+  const text = String(body ?? "");
+  const gifToken = /\[\[giphy:([A-Za-z0-9_-]{1,128})\]\]/g;
+  let html = "";
+  let cursor = 0;
+  let match;
+
+  while ((match = gifToken.exec(text))) {
+    html += escapeHtml(text.slice(cursor, match.index)).replace(/\n/g, "<br>");
+    html += `<figure class="feed-gif">
+      <img src="https://media.giphy.com/media/${match[1]}/giphy.gif" alt="GIF do GIPHY" loading="lazy">
+      <figcaption>GIF via <a href="https://giphy.com" target="_blank" rel="noopener noreferrer">GIPHY</a></figcaption>
+    </figure>`;
+    cursor = gifToken.lastIndex;
+  }
+
+  return html + escapeHtml(text.slice(cursor)).replace(/\n/g, "<br>");
+}
+
 // Cor determinística por usuário: o mesmo nome sempre recebe a mesma cor,
 // com variedade entre pessoas (usada nos autores de posts e comentários).
 const authorPalette = [
@@ -905,14 +924,13 @@ const Feed = {
             : "Os administradores em breve publicarão por aqui.") + `</p>`;
         return;
       }
-      const nl2br = s => escapeHtml(s).replace(/\n/g, "<br>");
       posts.forEach(p => {
         const a = document.createElement("article");
         a.className = "feed-post";
         a.dataset.open = p.id;
         a.innerHTML = `
           <h3 class="feed-post-title">${escapeHtml(p.title)}</h3>
-          <p class="feed-post-excerpt">${nl2br(p.excerpt)}</p>
+          <p class="feed-post-excerpt">${escapeHtml(p.excerpt.replace(/\[\[giphy:[A-Za-z0-9_-]{1,128}\]\]/g, "[GIF]")).replace(/\n/g, "<br>")}</p>
           <div class="feed-post-meta">
             <span class="feed-author" style="color:${authorColor(p.author.username)}">👤 ${escapeHtml(p.author.username)}</span>
             <span>🕒 ${new Date(p.created_at).toLocaleString("pt-BR")}</span>
@@ -947,7 +965,7 @@ const Feed = {
           <span class="feed-author" style="color:${authorColor(p.author.username)}">👤 ${escapeHtml(p.author.username)}</span>
           <span>🕒 ${new Date(p.created_at).toLocaleString("pt-BR")}</span>
         </div>
-        <div class="feed-post-body">${nl2br(p.body)}</div>
+        <div class="feed-post-body">${renderPostBody(p.body)}</div>
         ${this.admin ? `
           <div class="btn-row">
             <button class="ghost small" data-edit-post="${p.id}">✏ Editar</button>

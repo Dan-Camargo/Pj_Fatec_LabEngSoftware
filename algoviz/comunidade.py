@@ -6,6 +6,13 @@ métodos, mensagens e status. Plugado com
 app.register_blueprint(comunidade_bp).
 """
 
+import json
+import os
+import re
+from urllib.error import URLError
+from urllib.parse import urlencode, urlparse
+from urllib.request import urlopen
+
 from flask import Blueprint, jsonify, request
 
 from algoviz.auth import ApiError, require_admin, require_login
@@ -18,6 +25,53 @@ comunidade_bp = Blueprint("comunidade", __name__)
 
 MAX_POST_BODY = 5000
 MAX_COMMENT_BODY = 1000
+
+
+@comunidade_bp.get("/api/gifs/search")
+def api_search_gifs():
+    require_admin()
+    query = str(request.args.get("q", "")).strip()
+    if not 2 <= len(query) <= 80:
+        raise ValueError("A busca deve ter entre 2 e 80 caracteres.")
+
+    api_key = os.environ.get("GIPHY_API_KEY")
+    if not api_key:
+        raise ApiError("A busca de GIFs não está configurada.", 503)
+
+    params = urlencode({
+        "api_key": api_key,
+        "q": query,
+        "limit": 12,
+        "rating": "g",
+        "lang": "pt",
+    })
+    try:
+        with urlopen(
+            "https://api.giphy.com/v1/gifs/search?" + params, timeout=8
+        ) as response:
+            payload = json.load(response)
+    except (URLError, TimeoutError, json.JSONDecodeError) as exc:
+        raise ApiError("Não foi possível consultar o catálogo de GIFs.", 502) from exc
+
+    gifs = []
+    for item in payload.get("data", []):
+        gif_id = str(item.get("id", ""))
+        images = item.get("images") or {}
+        preview_url = (images.get("fixed_height_small") or {}).get("url", "")
+        parsed_url = urlparse(preview_url)
+        if (
+            not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", gif_id)
+            or parsed_url.scheme != "https"
+            or not parsed_url.hostname
+            or not parsed_url.hostname.endswith(".giphy.com")
+        ):
+            continue
+        gifs.append({
+            "id": gif_id,
+            "title": str(item.get("title", "GIF"))[:160],
+            "preview_url": preview_url,
+        })
+    return jsonify(gifs=gifs)
 
 
 def _post_row(cur, pid, uid):
