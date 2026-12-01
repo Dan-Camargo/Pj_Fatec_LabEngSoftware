@@ -1,32 +1,76 @@
-name: Deploy AlgoViz para AWS
+name: CI e Deploy AlgoViz no Azure
 
-# Roda a cada push na branch main e também manualmente (aba "Actions").
 on:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: algoviz-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
-  deploy:
+  build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout do código
+      - name: Checkout do codigo
         uses: actions/checkout@v4
 
-      - name: Deploy via SSH na EC2 (app)
-        uses: appleboy/ssh-action@v1.2.0
+      - name: Configurar Python
+        uses: actions/setup-python@v5
         with:
-          host: ${{ secrets.EC2_HOST }}        # IP/DNS público da EC2 do app
-          username: ${{ secrets.EC2_USER }}    # ex.: ec2-user
-          key: ${{ secrets.EC2_SSH_KEY }}      # chave privada PEM (collapsed)
-          script: |
-            set -e
-            cd /home/ec2-user/algoviz
-            git fetch origin main
-            git reset --hard origin/main
-            python3 -m venv venv
-            venv/bin/pip install -q --upgrade pip
-            venv/bin/pip install -q -r requirements.txt
-            sudo systemctl restart algoviz
-            sleep 2
-            systemctl is-active algoviz
+          python-version: "3.12"
+
+      - name: Validar aplicacao
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          python -m compileall -q app.py algoviz migrate.py
+          node --check static/app.js
+
+      - name: Empacotar aplicacao
+        run: git archive --format=zip --output=app.zip HEAD
+
+      - name: Salvar pacote
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-package
+          path: app.zip
+          if-no-files-found: error
+
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: azure-production
+      url: https://${{ vars.AZURE_WEBAPP_NAME }}.azurewebsites.net
+    steps:
+      - name: Baixar pacote
+        uses: actions/download-artifact@v4
+        with:
+          name: app-package
+
+      - name: Publicar no Azure App Service
+        uses: azure/webapps-deploy@v3
+        with:
+          app-name: ${{ vars.AZURE_WEBAPP_NAME }}
+          publish-profile: ${{ secrets.AZURE_WEBAPP_PUBLISH_PROFILE }}
+          package: app.zip
+
+      - name: Verificar aplicacao publicada
+        env:
+          APP_URL: https://${{ vars.AZURE_WEBAPP_NAME }}.azurewebsites.net/api/meta
+        run: |
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent --show-error "$APP_URL" >/dev/null; then
+              exit 0
+            fi
+            sleep 10
+          done
+          exit 1

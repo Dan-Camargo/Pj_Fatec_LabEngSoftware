@@ -73,11 +73,12 @@ run_migrations()
 
 # "algoviz" é o admin raiz: criado se não existir e sempre garantido com
 # papel de Admin (idempotente mesmo quando a conta foi criada como Aluno).
+_root_password = os.environ.get("ADMIN_INITIAL_PASSWORD", "algoviz")
 with db() as _conn, _conn.cursor() as _cur:
     _cur.execute(
         "INSERT INTO users (username, password_hash, role) VALUES (%s, %s, 'Admin')"
         " ON CONFLICT (username) DO UPDATE SET role = 'Admin'",
-        ("algoviz", generate_password_hash("algoviz")),
+        ("algoviz", generate_password_hash(_root_password)),
     )
 
 if __name__ == "__main__":
