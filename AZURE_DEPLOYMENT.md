@@ -24,8 +24,11 @@ Crie os recursos na mesma regiao para reduzir latencia:
 | `PGSSLMODE` | `require` |
 | `FLASK_SECRET` | Segredo aleatorio longo, por exemplo `python -c "import secrets; print(secrets.token_hex(32))"` |
 | `ADMIN_INITIAL_PASSWORD` | Senha inicial forte para a conta raiz `algoviz` |
+| `GIPHY_API_KEY` | Chave da API GIPHY para habilitar a busca de GIFs no editor |
 
 O app e `migrate.py` leem `PG*` do ambiente. O PostgreSQL exige TLS; `PGSSLMODE=require` configura o libpq/psycopg2. Defina `ADMIN_INITIAL_PASSWORD` antes do primeiro deploy para nao usar a senha de desenvolvimento `algoviz`. Ela so e usada quando a conta raiz ainda nao existe; mudar o App Setting depois nao troca a senha de uma conta ja criada.
+
+A busca de GIFs usa a API GIPHY no servidor. Cadastre a chave de desenvolvedor GIPHY como App Setting `GIPHY_API_KEY`; ela nao e enviada ao navegador. Sem essa configuracao, o restante do editor e a publicacao de posts continuam funcionando.
 
 ## GitHub Actions
 
