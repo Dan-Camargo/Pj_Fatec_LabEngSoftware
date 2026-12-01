@@ -56,6 +56,7 @@ jobs:
           name: app-package
 
       - name: Publicar no Azure App Service
+        id: deploy-webapp
         uses: azure/webapps-deploy@v3
         with:
           app-name: ${{ secrets.AZURE_WEBAPP_NAME }}
@@ -64,7 +65,7 @@ jobs:
 
       - name: Verificar aplicacao publicada
         env:
-          APP_URL: https://${{ secrets.AZURE_WEBAPP_NAME }}.azurewebsites.net/api/meta
+          APP_URL: ${{ steps.deploy-webapp.outputs.webapp-url }}/api/meta
         run: |
           for attempt in $(seq 1 30); do
             if curl --fail --silent --show-error "$APP_URL" >/dev/null; then
