@@ -82,6 +82,53 @@ const authorPalette = [
   "#7a5d00", "#2f8f5b", "#a03a9e", "#d0561a", "#3b5fd8",
   "#8a5a2b", "#7a1f6e",
 ];
+/* ---------------- planos & personalização (freemium) --------------------
+   Modelo B2C Freemium simulado (doc 2.1.7/2.3.1): toda conta nasce 'free';
+   'premium' e 'institucional' têm os mesmos benefícios visuais — avatar
+   com anel dourado, ícone, fonte e cor de nome personalizáveis, que aparecem
+   também nos autores de posts e comentários da comunidade.
+   ====================================================================== */
+const PREMIUM_COLOR = "#d4a017";
+const INST_COLOR = "#1b6ac4";
+const PLAN_LABEL = { free: "Free", premium: "✨ Premium", institucional: "🏛 Institucional" };
+const FONT_CLASS = { arredondada: "nf-rounded", classica: "nf-classic", tech: "nf-tech" };
+const STYLE_ICONS = ["✨", "👑", "⭐", "🚀", "🐠", "💎", "🔥", "🌟", "🎓", "🧠", "🦈", "🐙"];
+const STYLE_COLORS = ["#d4a017", "#1b6ac4", "#b3472e", "#0d6b38", "#6b4fd8",
+                      "#c2457a", "#0f6d9e", "#7a5d00", "#2f8f5b", "#a03a9e",
+                      "#d0561a", "#3f6b8a"];
+const STYLE_FONTS = [["arredondada", "Arredondada"], ["classica", "Clássica"], ["tech", "Tech"]];
+
+function isPaid(u) { return !!u && (u.plan === "premium" || u.plan === "institucional"); }
+
+function defaultPlanColor(u) { return u.plan === "institucional" ? INST_COLOR : PREMIUM_COLOR; }
+
+function planChip(u) {
+  const p = (u && u.plan) || "free";
+  const cls = p === "premium" ? "chip-premium" : p === "institucional" ? "chip-inst" : "chip-free";
+  return `<span class="plan-chip ${cls}">${PLAN_LABEL[p]}</span>`;
+}
+
+function avatarHtml(u) {
+  const paid = isPaid(u);
+  const icon = (u && u.icon) || (u && u.plan === "institucional" ? "🏛" : paid ? "✨" : "");
+  return `<span class="avatar${paid ? " paid" : ""}">` +
+    escapeHtml((u.username || "?").charAt(0).toUpperCase()) +
+    (icon ? `<i>${escapeHtml(icon)}</i>` : "") + `</span>`;
+}
+
+function nameFontCls(u) { return (u && u.font && FONT_CLASS[u.font]) || ""; }
+
+function authorNameHtml(u, prefix) {
+  if (!isPaid(u)) {
+    return `<span class="feed-author" style="color:${authorColor(u.username)}">${prefix || ""}${escapeHtml(u.username)}</span>`;
+  }
+  const color = u.color || defaultPlanColor(u);
+  const icon = u.icon || (u.plan === "institucional" ? "🏛" : "✨");
+  return `<span class="feed-author ${nameFontCls(u)}" ` +
+    `style="color:${escapeHtml(color)};text-shadow:0 1px 6px ${escapeHtml(color)}55">` +
+    `<span class="author-plan-ico">${escapeHtml(icon)}</span>${escapeHtml(u.username)}</span>`;
+}
+
 function authorColor(name) {
   let h = 7;
   for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0;
@@ -932,7 +979,7 @@ const Feed = {
           <h3 class="feed-post-title">${escapeHtml(p.title)}</h3>
           <p class="feed-post-excerpt">${escapeHtml(p.excerpt.replace(/\[\[giphy:[A-Za-z0-9_-]{1,128}\]\]/g, "[GIF]")).replace(/\n/g, "<br>")}</p>
           <div class="feed-post-meta">
-            <span class="feed-author" style="color:${authorColor(p.author.username)}">👤 ${escapeHtml(p.author.username)}</span>
+            ${authorNameHtml(p.author, '👤 ')}
             <span>🕒 ${new Date(p.created_at).toLocaleString("pt-BR")}</span>
             <button class="ghost small" data-like="${p.id}" title="Curtir">
               ${p.liked_by_me ? "❤" : "🤍"} <b>${fmtInt(p.like_count)}</b>
@@ -962,7 +1009,7 @@ const Feed = {
       <article class="feed-post detail" data-id="${p.id}">
         <h2 class="feed-post-title">${escapeHtml(p.title)}</h2>
         <div class="feed-post-meta">
-          <span class="feed-author" style="color:${authorColor(p.author.username)}">👤 ${escapeHtml(p.author.username)}</span>
+          ${authorNameHtml(p.author, '👤 ')}
           <span>🕒 ${new Date(p.created_at).toLocaleString("pt-BR")}</span>
         </div>
         <div class="feed-post-body">${renderPostBody(p.body)}</div>
@@ -981,7 +1028,7 @@ const Feed = {
         <div class="feed-comments">
           ${p.comments.length ? p.comments.map(c => `
             <div class="feed-comment">
-              <b style="color:${authorColor(c.author.username)}">${escapeHtml(c.author.username)}</b>
+              ${authorNameHtml(c.author, '')}
               <span class="hint">${new Date(c.created_at).toLocaleString("pt-BR")}</span>
               ${(mine(c) || this.admin) ? `
                 <button class="ghost small" data-del-c="${c.id}" title="Excluir">✕</button>` : ""}
@@ -1190,13 +1237,25 @@ const Auth = {
   render() {
     const box = $("#auth-box");
     if (this.user) {
-      const badge = this.user.role === "Admin"
+      const u = this.user;
+      const badge = u.role === "Admin"
         ? '<span class="role-badge" title="Administrador">👑 Admin</span>' : "";
+      const fcls = isPaid(u) ? nameFontCls(u) : "";
+      const ncolor = isPaid(u)
+        ? ` style="color:${escapeHtml(u.color || defaultPlanColor(u))}"` : "";
       box.innerHTML =
-        `<span class="hello">👤 ${this.user.username}</span>${badge}` +
+        `<div class="menu-user">${avatarHtml(u)}` +
+        `<span class="hello ${fcls}"${ncolor}>${escapeHtml(u.username)}</span></div>` +
+        `<div class="menu-plan">${planChip(u)}${badge}</div>` +
+        (isPaid(u) ? "" : '<button id="btn-plan" class="primary">✨ Obter acesso premium</button>') +
         `<button id="btn-account" class="ghost">⚙ Configuração de conta</button>` +
-        `<button id="btn-logout" class="ghost">Sair</button>`;
+        (isPaid(u) ? '<button id="btn-plan-cancel" class="ghost small">Cancelar assinatura</button>' : "") +
+        '<button id="btn-logout" class="ghost">Sair</button>';
       $("#btn-account").onclick = () => Account.open();
+      const btnPlan = $("#btn-plan");
+      if (btnPlan) btnPlan.onclick = () => Checkout.open();
+      const btnCancel = $("#btn-plan-cancel");
+      if (btnCancel) btnCancel.onclick = () => Checkout.cancelPlan();
       $("#btn-logout").onclick = async () => {
         try { await api("/api/logout", { method: "POST" }); } catch (_) {}
         this.user = null;
@@ -1216,6 +1275,16 @@ const Auth = {
       const fldUser = $("#overlay-user");
       if (fldUser) fldUser.focus();
     }
+    this.renderExtras();
+  },
+
+  renderExtras() {
+    const paid = isPaid(this.user);
+    const owner = !!this.user && this.user.plan === "institucional" && !this.user.inst_owner;
+    $("#personalizacao-section").classList.toggle("hidden", !paid);
+    $("#institution-section").classList.toggle("hidden", !owner);
+    if (paid) Personalizacao.render();
+    if (owner) Institution.load();
   },
 
   openLogin() {
@@ -1344,6 +1413,132 @@ const Account = {
   },
 };
 
+/* ------------------- personalização (benefício pago) ------------------- */
+const Personalizacao = {
+  sel: { icon: "", color: "", font: "" },
+
+  render() {
+    const u = Auth.user;
+    this.sel = { icon: (u && u.icon) || "", color: (u && u.color) || "",
+                 font: (u && u.font) || "" };
+    $("#p-icons").innerHTML = STYLE_ICONS.map(i =>
+      `<button type="button" data-i="${i}" class="${this.sel.icon === i ? "sel" : ""}">${i}</button>`).join("");
+    $("#p-colors").innerHTML = STYLE_COLORS.map(c =>
+      `<button type="button" class="swatch${this.sel.color === c ? " sel" : ""}" data-c="${c}" style="background:${c}" title="${c}"></button>`).join("");
+    $("#p-fonts").innerHTML = STYLE_FONTS.map(([id, label]) =>
+      `<button type="button" data-f="${id}" class="${this.sel.font === id ? "sel" : ""} ${FONT_CLASS[id]}">Aa ${label}</button>`).join("");
+    const pick = (boxSel, attr, key) => {
+      $(boxSel).onclick = e => {
+        const b = e.target.closest(`[data-${attr}]`);
+        if (!b) return;
+        this.sel[key] = this.sel[key] === b.dataset[attr] ? "" : b.dataset[attr];
+        this.render();
+      };
+    };
+    pick("#p-icons", "i", "icon");
+    pick("#p-colors", "c", "color");
+    pick("#p-fonts", "f", "font");
+  },
+
+  async save(vals) {
+    if (!isPaid(Auth.user)) { toast("A personalização é exclusiva do plano Premium.", true); return; }
+    try {
+      await api("/api/account/style", { method: "PUT", body: JSON.stringify(vals) });
+      toast("Personalização salva! ✨");
+      await Auth.refresh();
+    } catch (e) { toast(e.message, true); }
+  },
+};
+
+/* --------------- contas da licença institucional (titular) -------------- */
+const Institution = {
+  async load() {
+    if (!Auth.user || Auth.user.plan !== "institucional" || Auth.user.inst_owner) return;
+    try {
+      const { contas } = await api("/api/institution/accounts");
+      $("#inst-count").textContent = contas.length ? `(${contas.length} conta(s))` : "";
+      $("#inst-list").innerHTML = contas.length ? contas.map(c =>
+        `<li class="inst-item"><b>${escapeHtml(c.username)}</b>` +
+        `<small>${escapeHtml(c.email || "sem e-mail")}</small>` +
+        `<button class="ghost small" data-inst-del="${c.id}" title="Remover conta">🗑</button></li>`).join("") :
+        '<li class="hint">Nenhuma conta criada ainda pela sua licença.</li>';
+    } catch (e) { toast(e.message, true); }
+  },
+
+  async create() {
+    const username = $("#inst-user").value.trim();
+    const password = $("#inst-pass").value;
+    const email = $("#inst-email").value.trim();
+    if (!username || !password) { toast("Informe usuário e senha da nova conta.", true); return; }
+    try {
+      await api("/api/institution/accounts", {
+        method: "POST",
+        body: JSON.stringify({ username, password, email }),
+      });
+      $("#inst-user").value = ""; $("#inst-pass").value = ""; $("#inst-email").value = "";
+      toast("Conta institucional criada! 🏛");
+      this.load();
+    } catch (e) { toast(e.message, true); }
+  },
+
+  async remove(id) {
+    if (!confirm("Remover esta conta da sua licença institucional?")) return;
+    try {
+      await api(`/api/institution/accounts/${id}`, { method: "DELETE" });
+      toast("Conta removida da licença.");
+      this.load();
+    } catch (e) { toast(e.message, true); }
+  },
+};
+
+/* ----------------- checkout simulado (sem cobrança real) ---------------- */
+const Checkout = {
+  plano: null,
+
+  open() {
+    if (!Auth.user) return;
+    if (isPaid(Auth.user)) { toast("Você já possui um plano ativo.", true); return; }
+    Menu.close();
+    this.plano = null;
+    $("#ck-plan-premium").classList.remove("sel");
+    $("#ck-plan-inst").classList.remove("sel");
+    $("#ck-card-fields").classList.add("hidden");
+    ["#ck-nome", "#ck-num", "#ck-val", "#ck-cvv"].forEach(s => { $(s).value = ""; });
+    $("#checkout-modal").classList.remove("hidden");
+  },
+
+  close() { $("#checkout-modal").classList.add("hidden"); },
+
+  choose(plano) {
+    this.plano = plano;
+    $("#ck-plan-premium").classList.toggle("sel", plano === "premium");
+    $("#ck-plan-inst").classList.toggle("sel", plano === "institucional");
+    $("#ck-card-fields").classList.remove("hidden");
+  },
+
+  async confirm() {
+    if (!this.plano) { toast("Escolha um plano primeiro.", true); return; }
+    if (!$("#ck-num").value.trim()) { toast("Preencha os dados do cartão (simulados).", true); return; }
+    try {
+      await api("/api/account/plan", { method: "POST", body: JSON.stringify({ plano: this.plano }) });
+      this.close();
+      toast(this.plano === "premium"
+        ? "Pagamento aprovado! Bem-vindo ao Premium ✨"
+        : "Pagamento aprovado! Licença institucional ativa 🏛");
+      await Auth.refresh();
+    } catch (e) { toast(e.message, true); }
+  },
+
+  async cancelPlan() {
+    if (!confirm("Cancelar sua assinatura e voltar ao plano Free?")) return;
+    try {
+      await api("/api/account/plan", { method: "POST", body: JSON.stringify({ plano: "free" }) });
+      toast("Assinatura cancelada — você voltou ao plano Free.");
+      await Auth.refresh();
+    } catch (e) { toast(e.message, true); }
+  },
+};
+
 document.addEventListener("DOMContentLoaded", () => {
   $("#btn-menu").onclick = () => Menu.open();
   $("#menu-veil").onclick = () => Menu.close();
@@ -1365,6 +1560,18 @@ document.addEventListener("DOMContentLoaded", () => {
   $("#btn-acc-delete-open").onclick = () => Account.openDelete();
   $("#btn-acc-delete-cancel").onclick = () => Account.cancelDelete();
   $("#btn-acc-delete").onclick = () => Account.deleteAccount();
+  $("#ck-plan-premium").onclick = () => Checkout.choose("premium");
+  $("#ck-plan-inst").onclick = () => Checkout.choose("institucional");
+  $("#ck-confirmar").onclick = () => Checkout.confirm();
+  $("#ck-cancelar").onclick = () => Checkout.close();
+  $("#btn-close-checkout").onclick = () => Checkout.close();
+  $("#btn-style-save").onclick = () => Personalizacao.save(Personalizacao.sel);
+  $("#btn-style-reset").onclick = () => Personalizacao.save({ icon: "", color: "", font: "" });
+  $("#btn-inst-criar").onclick = () => Institution.create();
+  $("#inst-list").addEventListener("click", e => {
+    const b = e.target.closest("[data-inst-del]");
+    if (b) Institution.remove(+b.dataset.instDel);
+  });
 
   // Navegação do menu lateral reaproveita as abas do cabeçalho
   $("#menu-nav").addEventListener("click", e => {

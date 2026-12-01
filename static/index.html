@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#000066">
 <title>AlgoViz — Visualizador de Algoritmos</title>
-<link rel="stylesheet" href="/static/style.css?v=2030">
+<link rel="stylesheet" href="/static/style.css?v=2031">
 </head>
 <body>
 
@@ -34,6 +34,39 @@
   <div class="menu-body">
     <h3 class="menu-h3">Conta</h3>
     <div id="auth-box" class="auth-box menu-auth"></div>
+    <div id="personalizacao-section" class="hidden">
+      <hr>
+      <h3 class="menu-h3">✨ Personalização <small>(Premium)</small></h3>
+      <p class="hint">Escolha ícone, cor e fonte do seu nome — visíveis na comunidade.</p>
+      <div class="opt-label">Ícone de perfil</div>
+      <div id="p-icons" class="icon-grid"></div>
+      <div class="opt-label">Cor do nome</div>
+      <div id="p-colors" class="swatch-row"></div>
+      <div class="opt-label">Fonte do nome</div>
+      <div id="p-fonts" class="font-row"></div>
+      <div class="btn-row">
+        <button id="btn-style-save" class="primary small">Salvar personalização</button>
+        <button id="btn-style-reset" class="ghost small">Padrão</button>
+      </div>
+    </div>
+    <div id="institution-section" class="hidden">
+      <hr>
+      <h3 class="menu-h3">🏛 Contas institucionais</h3>
+      <p class="hint">Contas vinculadas à sua licença — com os mesmos benefícios Premium. <span id="inst-count"></span></p>
+      <ul id="inst-list" class="ds-list"></ul>
+      <label>Usuário
+        <input id="inst-user" type="text" maxlength="30" placeholder="3 a 30 (letras, números e _)">
+      </label>
+      <label>Senha
+        <input id="inst-pass" type="password" maxlength="100" placeholder="mínimo 4 caracteres">
+      </label>
+      <label>E-mail (opcional)
+        <input id="inst-email" type="email" maxlength="120" placeholder="voce@instituicao.com">
+      </label>
+      <div class="btn-row">
+        <button id="btn-inst-criar" class="primary small">Criar conta institucional ▶</button>
+      </div>
+    </div>
     <hr>
     <h3 class="menu-h3">Navegação</h3>
     <nav id="menu-nav" class="menu-nav">
@@ -330,6 +363,40 @@
         <div class="btn-row">
           <button id="btn-register" class="primary">Criar conta ▶</button>
           <button id="btn-reg-back" class="ghost">Voltar ao login</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== MODAL ASSINATURA (SIMULADA) =================== -->
+<div id="checkout-modal" class="login-overlay hidden">
+  <div class="login-window">
+    <div class="win-title">:: Assinatura AlgoViz ::<button id="btn-close-checkout" class="win-close" title="Fechar">✕</button></div>
+    <div class="login-content">
+      <p class="login-desc">Simulação para fins acadêmicos — <b>nenhuma cobrança real é feita</b>.</p>
+      <div class="plan-cards">
+        <button id="ck-plan-premium" class="plan-card">✨ Premium<br><small>R$ 12,00/mês</small></button>
+        <button id="ck-plan-inst" class="plan-card">🏛 Institucional<br><small>R$ 400,00/mês</small></button>
+      </div>
+      <div id="ck-card-fields" class="hidden">
+        <label>Nome no cartão
+          <input id="ck-nome" type="text" maxlength="80" placeholder="como está impresso no cartão">
+        </label>
+        <label>Número do cartão
+          <input id="ck-num" type="text" maxlength="19" placeholder="0000 0000 0000 0000">
+        </label>
+        <div class="btn-row">
+          <label>Validade
+            <input id="ck-val" type="text" maxlength="5" placeholder="MM/AA">
+          </label>
+          <label>CVV
+            <input id="ck-cvv" type="text" maxlength="4" placeholder="000">
+          </label>
+        </div>
+        <div class="btn-row">
+          <button id="ck-confirmar" class="primary">Confirmar pagamento (simulado) ▶</button>
+          <button id="ck-cancelar" class="ghost">Cancelar</button>
         </div>
       </div>
     </div>
