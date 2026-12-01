@@ -758,7 +758,8 @@ def _post_row(cur, pid, uid):
     """Monta um dict de post com curtidas/comentários e liked_by_me."""
     cur.execute(
         "SELECT p.id, p.title, p.body, p.created_at, p.updated_at,"
-        " u.id, u.username,"
+        " u.id, u.username, u.plan, u.display_icon, u.display_color,"
+        " u.display_font,"
         " (SELECT count(*) FROM post_likes l WHERE l.post_id = p.id),"
         " (SELECT count(*) FROM comments c WHERE c.post_id = p.id),"
         " EXISTS(SELECT 1 FROM post_likes l WHERE l.post_id = p.id"
@@ -773,8 +774,10 @@ def _post_row(cur, pid, uid):
     return {
         "id": row[0], "title": row[1], "body": row[2],
         "created_at": row[3].isoformat(), "updated_at": row[4].isoformat(),
-        "author": {"id": row[5], "username": row[6]},
-        "like_count": row[7], "comment_count": row[8], "liked_by_me": row[9],
+        "author": {"id": row[5], "username": row[6], "plan": row[7],
+                   "icon": row[8], "color": row[9], "font": row[10]},
+        "like_count": row[11], "comment_count": row[12],
+        "liked_by_me": row[13],
     }
 
 
@@ -788,7 +791,8 @@ def api_list_posts():
     with db() as conn, conn.cursor() as cur:
         cur.execute(
             "SELECT p.id, p.title, left(p.body, 200), p.created_at,"
-            " u.id, u.username,"
+            " u.id, u.username, u.plan, u.display_icon, u.display_color,"
+            " u.display_font,"
             " (SELECT count(*) FROM post_likes l WHERE l.post_id = p.id),"
             " (SELECT count(*) FROM comments c WHERE c.post_id = p.id),"
             " EXISTS(SELECT 1 FROM post_likes l WHERE l.post_id = p.id"
@@ -800,9 +804,10 @@ def api_list_posts():
         rows = cur.fetchall()
     out = [{"id": r[0], "title": r[1], "excerpt": r[2],
             "created_at": r[3].isoformat(),
-            "author": {"id": r[4], "username": r[5]},
-            "like_count": r[6], "comment_count": r[7],
-            "liked_by_me": r[8]} for r in rows]
+            "author": {"id": r[4], "username": r[5], "plan": r[6],
+                       "icon": r[7], "color": r[8], "font": r[9]},
+            "like_count": r[10], "comment_count": r[11],
+            "liked_by_me": r[12]} for r in rows]
     return jsonify(posts=out)
 
 
@@ -832,13 +837,16 @@ def api_get_post(pid):
     with db() as conn, conn.cursor() as cur:
         post = _post_row(cur, pid, user["id"])
         cur.execute(
-            "SELECT c.id, c.body, c.created_at, u.id, u.username"
+            "SELECT c.id, c.body, c.created_at, u.id, u.username,"
+            " u.plan, u.display_icon, u.display_color, u.display_font"
             " FROM comments c JOIN users u ON u.id = c.author_id"
             " WHERE c.post_id = %s ORDER BY c.id ASC",
             (pid,),
         )
         comments = [{"id": r[0], "body": r[1], "created_at": r[2].isoformat(),
-                     "author": {"id": r[3], "username": r[4]}} for r in cur.fetchall()]
+                     "author": {"id": r[3], "username": r[4], "plan": r[5],
+                                "icon": r[6], "color": r[7], "font": r[8]}}
+                    for r in cur.fetchall()]
     post["comments"] = comments
     return jsonify(post)
 
