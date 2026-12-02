@@ -303,9 +303,13 @@ const Sort = {
         body: JSON.stringify({ algorithm: this.algo(), values: this.st.initial }),
       });
       this.st.ops = res.ops;
+      this.st.algo = this.algo();
       this.lastStats = res.stats;
       this.savedId = null;
       this.updateStats(res.stats);
+      if (!this.st.tracer) this.st.tracer = CodeTracer.create($("#tracer-sort"));
+      this.st.tracer.render(this.st.algo,
+        (META.sorting.find(a => a.id === this.st.algo) || {}).name);
       this.reset();
       return true;
     } catch (e) { toast(e.message, true); return false; }
@@ -316,6 +320,7 @@ const Sort = {
     this.st.values = [...this.st.initial];
     this.st.idx = 0;
     repaintBars(this.st);
+    this.st.tracer?.clear();
   },
 
   pause() {
@@ -337,9 +342,13 @@ const Sort = {
   tick() {
     if (!this.playing) return;
     const k = this.speedOps();           // quantas operações por "quadro"
+    let info = null;
     for (let i = 0; i < k && this.st.idx < this.st.ops.length; i++) {
-      applySortOp(this.st, this.st.ops[this.st.idx++]);
+      const op = this.st.ops[this.st.idx++];
+      applySortOp(this.st, op);
+      info = sortStepInfo(this.st, op);  // Step estendido (linha/variáveis/descrição)
     }
+    if (info) this.st.tracer?.setStep(info);
     if (this.st.idx >= this.st.ops.length) { this.finish(); return; }
     this.timer = setTimeout(() => this.tick(), 25);
   },
@@ -354,13 +363,17 @@ const Sort = {
       if (!ok) return;
     }
     if (this.st.idx >= this.st.ops.length) this.reset();
-    applySortOp(this.st, this.st.ops[this.st.idx++]);
+    const op = this.st.ops[this.st.idx++];
+    applySortOp(this.st, op);
+    this.st.tracer?.setStep(sortStepInfo(this.st, op));
     if (this.st.idx >= this.st.ops.length) this.finish();
   },
 
   async finish() {
     this.pause();
     $$(".bar", this.st.barsEl).forEach(el => el.classList.add("done"));
+    this.st.tracer?.setStep({ line: null, variables: {},
+      description: "Ordenação concluída — todas as posições estão ordenadas ✓" });
     // Registra a execução no banco (uma única vez por execução)
     if (this.savedId === null && this.lastStats) {
       const s = this.lastStats;
@@ -468,13 +481,24 @@ const Race = {
     const lane = {
       el: laneEl, algo,
       st: newState($(".bars-mini", laneEl)),
-      stats: null, doneAt: null,
+      stats: null, doneAt: null, tracer: null,
     };
+    lane.st.algo = algo;
     return lane;
+  },
+
+  ensureTracers() {
+    if (this.tracers) return;
+    this.tracers = [
+      CodeTracer.create($("#tracer-race-a"), { compact: true }),
+      CodeTracer.create($("#tracer-race-b"), { compact: true }),
+    ];
   },
 
   newVector() {
     this.stop();
+    this.ensureTracers();
+    this.tracers.forEach(t => t.clear());
     const n = +$("#race-size").value;
     const values = randomArray(n);
     this.lanes = [
@@ -513,6 +537,9 @@ const Race = {
         this.lanes[i].st.values = [...base];
         this.lanes[i].doneAt = null;
         repaintBars(this.lanes[i].st);
+        this.lanes[i].tracer = this.tracers[i];
+        this.lanes[i].tracer.render(this.lanes[i].algo,
+          (META.sorting.find(a => a.id === this.lanes[i].algo) || {}).name);
       });
     } catch (e) { toast(e.message, true); return; }
 
@@ -527,10 +554,14 @@ const Race = {
     if (!this.playing) return;
     const k = this.speedOps();
     for (const lane of this.lanes) {
+      let info = null;
       for (let i = 0; i < k && lane.doneAt === null; i++) {
         if (lane.st.idx >= lane.st.ops.length) { lane.doneAt = Date.now(); break; }
-        applySortOp(lane.st, lane.st.ops[lane.st.idx++]);
+        const op = lane.st.ops[lane.st.idx++];
+        applySortOp(lane.st, op);
+        info = sortStepInfo(lane.st, op);
       }
+      if (info) lane.tracer?.setStep(info);
       this.updateLane(lane);
       if (lane.doneAt !== null && !lane.el.dataset.finished) {
         lane.el.dataset.finished = "1";   // marca barras em verde uma vez só
@@ -638,6 +669,9 @@ const Search = {
     } catch (e) { toast(e.message, true); return; }
     clearTimeout(this.timer);
     this.ops = res.ops; this.idx = 0;
+    this.tracer ||= CodeTracer.create($("#tracer-search"));
+    this.tracer.render("binary", "Busca Binária");
+    this.sstate = {};
     $("#ss-cmp").textContent = fmtInt(res.stats.comparisons);
     $("#ss-ms").textContent = res.stats.elapsed_ms + " ms";
     this.animate(res.found_index, target, res.stats);
@@ -658,6 +692,7 @@ const Search = {
         return;
       }
       const op = this.ops[this.idx++];
+      this.tracer?.setStep(searchStepInfo(op, this.sstate || (this.sstate = {}), target, this.values));
       if (op.t === "r") {          // novo intervalo ativo lo..hi
         for (let i = op.a; i <= op.b; i++) { cells[i].classList.add("in-range"); inRange.push(cells[i]); }
       } else if (op.t === "m") {   // ponteiro do meio
@@ -815,6 +850,10 @@ const Grid = {
 
     this.cleanSolve();
     this.animating = true;
+    const algoPath = $("#path-algo").value;
+    this.tracer ||= CodeTracer.create($("#tracer-path"));
+    this.tracer.render(algoPath, (META.path.find(a => a.id === algoPath) || {}).name);
+    this.tracer.clear();
     $("#ps-vis").textContent = fmtInt(res.visited.length);
     $("#ps-len").textContent = res.path.length ? fmtInt(res.path.length) : "—";
     $("#ps-ms").textContent = res.stats.elapsed_ms + " ms";
@@ -828,6 +867,9 @@ const Grid = {
         if (!(r === this.start[0] && c === this.start[1]) && !(r === this.end[0] && c === this.end[1]))
           this.el(r, c)?.classList.add("visited");
       }
+      if (vi > 0) {
+        this.tracer?.setStep(pathStepInfo("vis", res.visited[vi - 1], vi, 0, algoPath));
+      }
       if (vi < res.visited.length) setTimeout(tickVis, 14);
       else setTimeout(tickPath, 120);
     };
@@ -836,6 +878,8 @@ const Grid = {
         this.animating = false;
         if (!res.path.length) {
           toast("Destino inalcançável ✗", true);
+          this.tracer?.setStep({ line: null, variables: {},
+            description: "Exploração encerrada sem alcançar o destino ✗" });
         } else {
           History.postRun({
             algorithm: $("#path-algo").value, category: "path",
@@ -849,6 +893,7 @@ const Grid = {
       const [r, c] = res.path[pi++];
       if (!(r === this.start[0] && c === this.start[1]) && !(r === this.end[0] && c === this.end[1]))
         this.el(r, c)?.classList.add("path");
+      this.tracer?.setStep(pathStepInfo("path", [r, c], res.visited.length, pi, algoPath));
       setTimeout(tickPath, 26);
     };
     if (!res.visited.length) { this.animating = false; toast("Nada para explorar.", true); return; }

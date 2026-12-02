@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#000066">
 <title>AlgoViz — Visualizador de Algoritmos</title>
-<link rel="stylesheet" href="/static/style.css?v=2033">
+<link rel="stylesheet" href="/static/style.css?v=2034">
 </head>
 <body>
 
@@ -86,22 +86,25 @@
     <ul id="ds-list" class="ds-list"></ul>
   </aside>
 
-  <div class="stage">
-    <div class="stats-row">
-      <span class="stat">Comparações <b id="st-cmp">–</b></span>
-      <span class="stat">Trocas/Escritas <b id="st-swp">–</b></span>
-      <span class="stat">Tempo servidor <b id="st-ms">–</b></span>
-      <span class="stat">Operações <b id="st-ops">–</b></span>
+  <div class="stage has-tracer">
+    <div class="viz-main">
+      <div class="stats-row">
+        <span class="stat">Comparações <b id="st-cmp">–</b></span>
+        <span class="stat">Trocas/Escritas <b id="st-swp">–</b></span>
+        <span class="stat">Tempo servidor <b id="st-ms">–</b></span>
+        <span class="stat">Operações <b id="st-ops">–</b></span>
+      </div>
+      <div id="bars"></div>
+      <div class="legend">
+        <span><i class="c-def"></i>padrão</span>
+        <span><i class="c-cmp"></i>comparando</span>
+        <span><i class="c-swp"></i>trocando</span>
+        <span><i class="c-wrt"></i>escrevendo</span>
+        <span><i class="c-piv"></i>pivô</span>
+        <span><i class="c-done"></i>ordenado</span>
+      </div>
     </div>
-    <div id="bars"></div>
-    <div class="legend">
-      <span><i class="c-def"></i>padrão</span>
-      <span><i class="c-cmp"></i>comparando</span>
-      <span><i class="c-swp"></i>trocando</span>
-      <span><i class="c-wrt"></i>escrevendo</span>
-      <span><i class="c-piv"></i>pivô</span>
-      <span><i class="c-done"></i>ordenado</span>
-    </div>
+    <div class="tracer-mount" id="tracer-sort"></div>
   </div>
 </section>
 
@@ -134,11 +137,13 @@
       <h3 class="lane-title">—</h3>
       <div class="bars-mini"></div>
       <div class="lane-stats">Comparações <b class="lc">0</b> · Trocas <b class="ls">0</b> · Progresso <b class="lp">0%</b></div>
+      <div class="tracer-mount" id="tracer-race-a"></div>
     </div>
     <div class="lane" id="lane-b">
       <h3 class="lane-title">—</h3>
       <div class="bars-mini"></div>
       <div class="lane-stats">Comparações <b class="lc">0</b> · Trocas <b class="ls">0</b> · Progresso <b class="lp">0%</b></div>
+      <div class="tracer-mount" id="tracer-race-b"></div>
     </div>
     <div class="legend">
       <span><i class="c-def"></i>padrão</span>
@@ -165,19 +170,22 @@
     </div>
     <p class="hint">O alvo precisa existir? Não: sorteie um valor presente ou digite qualquer número para ver uma busca mal-sucedida.</p>
   </aside>
-  <div class="stage">
-    <div class="stats-row">
-      <span class="stat">Comparações <b id="ss-cmp">–</b></span>
-      <span class="stat">Tempo servidor <b id="ss-ms">–</b></span>
-      <span class="stat">Resultado <b id="ss-res">–</b></span>
+  <div class="stage has-tracer">
+    <div class="viz-main">
+      <div class="stats-row">
+        <span class="stat">Comparações <b id="ss-cmp">–</b></span>
+        <span class="stat">Tempo servidor <b id="ss-ms">–</b></span>
+        <span class="stat">Resultado <b id="ss-res">–</b></span>
+      </div>
+      <div id="cells"></div>
+      <div class="legend">
+        <span><i class="c-def"></i>fora do intervalo</span>
+        <span><i class="c-cmp"></i>intervalo ativo</span>
+        <span><i class="c-piv"></i>meio (mid)</span>
+        <span><i class="c-done"></i>encontrado</span>
+      </div>
     </div>
-    <div id="cells"></div>
-    <div class="legend">
-      <span><i class="c-def"></i>fora do intervalo</span>
-      <span><i class="c-cmp"></i>intervalo ativo</span>
-      <span><i class="c-piv"></i>meio (mid)</span>
-      <span><i class="c-done"></i>encontrado</span>
-    </div>
+    <div class="tracer-mount" id="tracer-search"></div>
   </div>
 </section>
 
@@ -210,15 +218,18 @@
       <span class="stat">Tempo servidor <b id="ps-ms">–</b></span>
     </div>
   </aside>
-  <div class="stage">
-    <div id="grid-wrap"><div id="grid"></div></div>
-    <div class="legend">
-      <span><i class="g-start"></i>início</span>
-      <span><i class="g-end"></i>destino</span>
-      <span><i class="g-wall"></i>parede</span>
-      <span><i class="g-vis"></i>visitado</span>
-      <span><i class="g-path"></i>caminho</span>
+  <div class="stage has-tracer">
+    <div class="viz-main">
+      <div id="grid-wrap"><div id="grid"></div></div>
+      <div class="legend">
+        <span><i class="g-start"></i>início</span>
+        <span><i class="g-end"></i>destino</span>
+        <span><i class="g-wall"></i>parede</span>
+        <span><i class="g-vis"></i>visitado</span>
+        <span><i class="g-path"></i>caminho</span>
+      </div>
     </div>
+    <div class="tracer-mount" id="tracer-path"></div>
   </div>
 </section>
 
@@ -435,7 +446,8 @@
   </div>
 </div>
 
-<script src="/static/app.js?v=2037"></script>
+<script src="/static/code_tracer.js?v=2038"></script>
+<script src="/static/app.js?v=2038"></script>
 
 <!-- ====================== AQUÁRIO FRUTIGER AERO ===================== -->
 <!-- Peixes decorativos boiando no fundo; ficam atrás do conteúdo e
