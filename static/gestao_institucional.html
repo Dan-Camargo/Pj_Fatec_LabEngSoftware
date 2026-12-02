@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#000066">
+<title>AlgoViz — Gestão institucional</title>
+<link rel="stylesheet" href="/static/style.css?v=2032">
+<style>
+  body { display: flex; flex-direction: column; min-height: 100vh; }
+  .gi-top { padding: 18px 20px 0; }
+  .gi-wrap { flex: 1; display: flex; justify-content: center; align-items: flex-start; padding: 24px 16px 40px; }
+  .gi-window { width: 760px; max-width: 94%; }
+  .gi-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+  .gi-inst { font-size: 15px; font-weight: bold; color: #134f96; }
+  .inst-row { display: flex; align-items: center; gap: 10px; padding: 8px 6px; border-bottom: 1px solid rgba(150, 205, 245, 0.4); }
+  .inst-row b { min-width: 140px; }
+  .inst-row small { color: #3f6b8a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .inst-row .ghost { margin-left: auto; flex: 0 0 auto; }
+  .role-chip {
+    font-size: 11px; font-weight: bold; padding: 2px 9px; border-radius: 999px;
+    border: 1px solid #1b6ac4; background: linear-gradient(180deg, #e3f1ff, #cfe6ff); color: #134f96;
+  }
+</style>
+</head>
+<body>
+<div class="gi-top">
+  <div class="brand"><h1>Algo<span>Viz</span></h1></div>
+</div>
+
+<div class="gi-wrap">
+  <div class="login-window gi-window">
+    <div class="win-title">:: Gestão institucional ::</div>
+    <div class="login-content">
+      <div class="gi-head">
+        <span class="gi-inst">🏛 <span id="gi-nome">Carregando...</span></span>
+        <span class="role-chip">Gestor Institucional</span>
+      </div>
+      <p class="hint">Contas-membro criadas pela sua instituição. Elas possuem os benefícios do plano institucional, mas <b>não</b> podem criar subcontas nem gerenciar o plano. Limite: <span id="gi-limite">–</span></p>
+
+      <div id="gi-lista"></div>
+
+      <hr>
+      <h3 class="feed-h3">Criar conta-membro</h3>
+      <label>Usuário
+        <input id="gi-user" type="text" maxlength="30" placeholder="3 a 30 (letras, números e _)">
+      </label>
+      <label>Senha
+        <input id="gi-pass" type="password" maxlength="100" placeholder="mínimo 4 caracteres">
+      </label>
+      <label>E-mail (opcional)
+        <input id="gi-email" type="email" maxlength="120" placeholder="membro@instituicao.com">
+      </label>
+      <div class="btn-row" style="margin-top:10px">
+        <button id="gi-criar" class="primary">Criar conta-membro ▶</button>
+        <button id="gi-voltar" class="ghost">Voltar</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast hidden"></div>
+
+<script>
+  const $ = s => document.querySelector(s);
+  let toastT = null;
+  function toast(msg, isErr = false) {
+    const t = $("#toast");
+    t.textContent = msg;
+    t.classList.toggle("err", isErr);
+    t.classList.remove("hidden");
+    clearTimeout(toastT);
+    toastT = setTimeout(() => t.classList.add("hidden"), 4200);
+  }
+  async function api(url, opts = {}) {
+    const resp = await fetch(url, { headers: { "Content-Type": "application/json" }, ...opts });
+    let body = {};
+    try { body = await resp.json(); } catch (_) {}
+    if (!resp.ok) throw new Error(body.error || `HTTP ${resp.status}`);
+    return body;
+  }
+  function escapeHtml(s) {
+    return String(s ?? "").replace(/[&<>"']/g, ch => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+    }[ch]));
+  }
+
+  async function carregar() {
+    // Guarda client-side: a rota e a API também validam no servidor (RBAC).
+    try {
+      const me = await api("/api/me");
+      if (!me.user || me.user.role_institution !== "INSTITUTION_ADMIN" || !me.user.inst_active) {
+        location.replace("/");
+        return;
+      }
+      $("#gi-nome").textContent = me.user.institution || "Minha instituição";
+      const data = await api("/api/institution/accounts");
+      $("#gi-limite").textContent = `${data.contas.length}/${data.limite} contas`;
+      $("#gi-lista").innerHTML = data.contas.length ? data.contas.map(c =>
+        `<div class="inst-row"><b>${escapeHtml(c.username)}</b>` +
+        `<small>${escapeHtml(c.email || "sem e-mail")} · ${new Date(c.created_at).toLocaleDateString("pt-BR")}</small>` +
+        `<button class="ghost small" data-del="${c.id}" title="Remover conta-membro">🗑 Remover</button></div>`).join("") :
+        '<p class="hint">Nenhuma conta-membro criada ainda pela sua instituição.</p>';
+    } catch (e) {
+      toast(e.message, true);
+    }
+  }
+
+  $("#gi-lista").addEventListener("click", async e => {
+    const b = e.target.closest("[data-del]");
+    if (!b) return;
+    if (!confirm("Remover esta conta-membro da instituição?")) return;
+    try {
+      await api("/api/institution/accounts/" + b.dataset.del, { method: "DELETE" });
+      toast("Conta-membro removida.");
+      carregar();
+    } catch (err) { toast(err.message, true); }
+  });
+
+  $("#gi-criar").addEventListener("click", async () => {
+    const username = $("#gi-user").value.trim();
+    const password = $("#gi-pass").value;
+    const email = $("#gi-email").value.trim();
+    if (!username || !password) { toast("Informe usuário e senha da conta-membro.", true); return; }
+    try {
+      await api("/api/institution/accounts", {
+        method: "POST",
+        body: JSON.stringify({ username, password, email }),
+      });
+      $("#gi-user").value = ""; $("#gi-pass").value = ""; $("#gi-email").value = "";
+      toast("Conta-membro criada! 🏛");
+      carregar();
+    } catch (e) { toast(e.message, true); }
+  });
+
+  $("#gi-voltar").addEventListener("click", () => {
+    if (history.length > 1) history.back();
+    else location.replace("/");
+  });
+
+  carregar();
+</script>
+</body>
+</html>

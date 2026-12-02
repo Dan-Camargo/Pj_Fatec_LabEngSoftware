@@ -67,6 +67,20 @@ def page_novo_post():
     return send_from_directory(app.static_folder, "novo_post.html")
 
 
+@app.get("/gestao-institucional")
+def page_gestao_institucional():
+    """Aba exclusiva de gestão institucional.
+
+    RBAC: apenas INSTITUTION_ADMIN com plano institucional ativo;
+    membros e usuários comuns voltam ao app.
+    """
+    user = current_user()
+    if (user is None or user.get("role_institution") != "INSTITUTION_ADMIN"
+            or not user.get("inst_active")):
+        return redirect("/")
+    return send_from_directory(app.static_folder, "gestao_institucional.html")
+
+
 @app.get("/api/meta")
 def api_meta():
     return jsonify(META)

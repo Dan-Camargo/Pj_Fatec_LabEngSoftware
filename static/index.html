@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#000066">
 <title>AlgoViz — Visualizador de Algoritmos</title>
-<link rel="stylesheet" href="/static/style.css?v=2031">
+<link rel="stylesheet" href="/static/style.css?v=2034">
 </head>
 <body>
 
@@ -34,39 +34,6 @@
   <div class="menu-body">
     <h3 class="menu-h3">Conta</h3>
     <div id="auth-box" class="auth-box menu-auth"></div>
-    <div id="personalizacao-section" class="hidden">
-      <hr>
-      <h3 class="menu-h3">✨ Personalização <small>(Premium)</small></h3>
-      <p class="hint">Escolha ícone, cor e fonte do seu nome — visíveis na comunidade.</p>
-      <div class="opt-label">Ícone de perfil</div>
-      <div id="p-icons" class="icon-grid"></div>
-      <div class="opt-label">Cor do nome</div>
-      <div id="p-colors" class="swatch-row"></div>
-      <div class="opt-label">Fonte do nome</div>
-      <div id="p-fonts" class="font-row"></div>
-      <div class="btn-row">
-        <button id="btn-style-save" class="primary small">Salvar personalização</button>
-        <button id="btn-style-reset" class="ghost small">Padrão</button>
-      </div>
-    </div>
-    <div id="institution-section" class="hidden">
-      <hr>
-      <h3 class="menu-h3">🏛 Contas institucionais</h3>
-      <p class="hint">Contas vinculadas à sua licença — com os mesmos benefícios Premium. <span id="inst-count"></span></p>
-      <ul id="inst-list" class="ds-list"></ul>
-      <label>Usuário
-        <input id="inst-user" type="text" maxlength="30" placeholder="3 a 30 (letras, números e _)">
-      </label>
-      <label>Senha
-        <input id="inst-pass" type="password" maxlength="100" placeholder="mínimo 4 caracteres">
-      </label>
-      <label>E-mail (opcional)
-        <input id="inst-email" type="email" maxlength="120" placeholder="voce@instituicao.com">
-      </label>
-      <div class="btn-row">
-        <button id="btn-inst-criar" class="primary small">Criar conta institucional ▶</button>
-      </div>
-    </div>
     <hr>
     <h3 class="menu-h3">Navegação</h3>
     <nav id="menu-nav" class="menu-nav">
@@ -119,22 +86,25 @@
     <ul id="ds-list" class="ds-list"></ul>
   </aside>
 
-  <div class="stage">
-    <div class="stats-row">
-      <span class="stat">Comparações <b id="st-cmp">–</b></span>
-      <span class="stat">Trocas/Escritas <b id="st-swp">–</b></span>
-      <span class="stat">Tempo servidor <b id="st-ms">–</b></span>
-      <span class="stat">Operações <b id="st-ops">–</b></span>
+  <div class="stage has-tracer">
+    <div class="viz-main">
+      <div class="stats-row">
+        <span class="stat">Comparações <b id="st-cmp">–</b></span>
+        <span class="stat">Trocas/Escritas <b id="st-swp">–</b></span>
+        <span class="stat">Tempo servidor <b id="st-ms">–</b></span>
+        <span class="stat">Operações <b id="st-ops">–</b></span>
+      </div>
+      <div id="bars"></div>
+      <div class="legend">
+        <span><i class="c-def"></i>padrão</span>
+        <span><i class="c-cmp"></i>comparando</span>
+        <span><i class="c-swp"></i>trocando</span>
+        <span><i class="c-wrt"></i>escrevendo</span>
+        <span><i class="c-piv"></i>pivô</span>
+        <span><i class="c-done"></i>ordenado</span>
+      </div>
     </div>
-    <div id="bars"></div>
-    <div class="legend">
-      <span><i class="c-def"></i>padrão</span>
-      <span><i class="c-cmp"></i>comparando</span>
-      <span><i class="c-swp"></i>trocando</span>
-      <span><i class="c-wrt"></i>escrevendo</span>
-      <span><i class="c-piv"></i>pivô</span>
-      <span><i class="c-done"></i>ordenado</span>
-    </div>
+    <div class="tracer-mount" id="tracer-sort"></div>
   </div>
 </section>
 
@@ -167,11 +137,13 @@
       <h3 class="lane-title">—</h3>
       <div class="bars-mini"></div>
       <div class="lane-stats">Comparações <b class="lc">0</b> · Trocas <b class="ls">0</b> · Progresso <b class="lp">0%</b></div>
+      <div class="tracer-mount" id="tracer-race-a"></div>
     </div>
     <div class="lane" id="lane-b">
       <h3 class="lane-title">—</h3>
       <div class="bars-mini"></div>
       <div class="lane-stats">Comparações <b class="lc">0</b> · Trocas <b class="ls">0</b> · Progresso <b class="lp">0%</b></div>
+      <div class="tracer-mount" id="tracer-race-b"></div>
     </div>
     <div class="legend">
       <span><i class="c-def"></i>padrão</span>
@@ -198,19 +170,22 @@
     </div>
     <p class="hint">O alvo precisa existir? Não: sorteie um valor presente ou digite qualquer número para ver uma busca mal-sucedida.</p>
   </aside>
-  <div class="stage">
-    <div class="stats-row">
-      <span class="stat">Comparações <b id="ss-cmp">–</b></span>
-      <span class="stat">Tempo servidor <b id="ss-ms">–</b></span>
-      <span class="stat">Resultado <b id="ss-res">–</b></span>
+  <div class="stage has-tracer">
+    <div class="viz-main">
+      <div class="stats-row">
+        <span class="stat">Comparações <b id="ss-cmp">–</b></span>
+        <span class="stat">Tempo servidor <b id="ss-ms">–</b></span>
+        <span class="stat">Resultado <b id="ss-res">–</b></span>
+      </div>
+      <div id="cells"></div>
+      <div class="legend">
+        <span><i class="c-def"></i>fora do intervalo</span>
+        <span><i class="c-cmp"></i>intervalo ativo</span>
+        <span><i class="c-piv"></i>meio (mid)</span>
+        <span><i class="c-done"></i>encontrado</span>
+      </div>
     </div>
-    <div id="cells"></div>
-    <div class="legend">
-      <span><i class="c-def"></i>fora do intervalo</span>
-      <span><i class="c-cmp"></i>intervalo ativo</span>
-      <span><i class="c-piv"></i>meio (mid)</span>
-      <span><i class="c-done"></i>encontrado</span>
-    </div>
+    <div class="tracer-mount" id="tracer-search"></div>
   </div>
 </section>
 
@@ -243,15 +218,18 @@
       <span class="stat">Tempo servidor <b id="ps-ms">–</b></span>
     </div>
   </aside>
-  <div class="stage">
-    <div id="grid-wrap"><div id="grid"></div></div>
-    <div class="legend">
-      <span><i class="g-start"></i>início</span>
-      <span><i class="g-end"></i>destino</span>
-      <span><i class="g-wall"></i>parede</span>
-      <span><i class="g-vis"></i>visitado</span>
-      <span><i class="g-path"></i>caminho</span>
+  <div class="stage has-tracer">
+    <div class="viz-main">
+      <div id="grid-wrap"><div id="grid"></div></div>
+      <div class="legend">
+        <span><i class="g-start"></i>início</span>
+        <span><i class="g-end"></i>destino</span>
+        <span><i class="g-wall"></i>parede</span>
+        <span><i class="g-vis"></i>visitado</span>
+        <span><i class="g-path"></i>caminho</span>
+      </div>
     </div>
+    <div class="tracer-mount" id="tracer-path"></div>
   </div>
 </section>
 
@@ -369,6 +347,28 @@
   </div>
 </div>
 
+<!-- ====================== MODAL PERSONALIZAÇÃO ========================= -->
+<div id="personalizacao-modal" class="login-overlay hidden">
+  <div class="login-window">
+    <div class="win-title">:: ✨ Personalização ::<button id="btn-close-persona" class="win-close" title="Fechar">✕</button></div>
+    <div class="login-content">
+      <p class="hint">Ícone, cor e fonte do seu nome — visíveis para todos na comunidade. Salvas no seu perfil no banco de dados.</p>
+      <div class="opt-label">Pré-visualização</div>
+      <div id="p-preview" class="p-preview"></div>
+      <div class="opt-label">Ícone de perfil</div>
+      <div id="p-icons" class="icon-grid"></div>
+      <div class="opt-label">Cor do nome</div>
+      <div id="p-colors" class="swatch-row"></div>
+      <div class="opt-label">Fonte do nome</div>
+      <div id="p-fonts" class="font-row"></div>
+      <div class="btn-row">
+        <button id="btn-style-save" class="primary small">Salvar personalização</button>
+        <button id="btn-style-reset" class="ghost small">Padrão</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <!-- ===================== MODAL ASSINATURA (SIMULADA) =================== -->
 <div id="checkout-modal" class="login-overlay hidden">
   <div class="login-window">
@@ -446,7 +446,8 @@
   </div>
 </div>
 
-<script src="/static/app.js?v=2033"></script>
+<script src="/static/code_tracer.js?v=2038"></script>
+<script src="/static/app.js?v=2038"></script>
 
 <!-- ====================== AQUÁRIO FRUTIGER AERO ===================== -->
 <!-- Peixes decorativos boiando no fundo; ficam atrás do conteúdo e

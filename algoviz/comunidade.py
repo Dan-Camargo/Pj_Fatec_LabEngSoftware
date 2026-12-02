@@ -78,12 +78,16 @@ def _post_row(cur, pid, uid):
     """Monta um dict de post com curtidas/comentários e liked_by_me."""
     cur.execute(
         "SELECT p.id, p.title, p.body, p.created_at, p.updated_at, p.is_pinned,"
-        " u.id, u.username, u.plan, u.display_icon, u.display_color, u.display_font,"
+        " u.id, u.username, u.plan,"
+        " up.customization->>'icon' AS a_icon,"
+        " up.customization->>'name_color' AS a_color,"
+        " up.customization->>'name_font' AS a_font,"
         " (SELECT count(*) FROM post_likes l WHERE l.post_id = p.id),"
         " (SELECT count(*) FROM comments c WHERE c.post_id = p.id),"
         " EXISTS(SELECT 1 FROM post_likes l WHERE l.post_id = p.id"
         "        AND l.user_id = %s)"
         " FROM posts p JOIN users u ON u.id = p.author_id"
+        " LEFT JOIN user_profiles up ON up.user_id = u.id"
         " WHERE p.id = %s",
         (uid, pid),
     )
@@ -110,12 +114,16 @@ def api_list_posts():
     with db() as conn, conn.cursor() as cur:
         cur.execute(
             "SELECT p.id, p.title, left(p.body, 200), p.created_at, p.is_pinned,"
-            " u.id, u.username, u.plan, u.display_icon, u.display_color, u.display_font,"
+            " u.id, u.username, u.plan,"
+            " up.customization->>'icon' AS a_icon,"
+            " up.customization->>'name_color' AS a_color,"
+            " up.customization->>'name_font' AS a_font,"
             " (SELECT count(*) FROM post_likes l WHERE l.post_id = p.id),"
             " (SELECT count(*) FROM comments c WHERE c.post_id = p.id),"
             " EXISTS(SELECT 1 FROM post_likes l WHERE l.post_id = p.id"
             "        AND l.user_id = %s)"
             " FROM posts p JOIN users u ON u.id = p.author_id"
+            " LEFT JOIN user_profiles up ON up.user_id = u.id"
             " ORDER BY p.is_pinned DESC, p.id DESC LIMIT %s",
             (user["id"], limit),
         )
@@ -156,8 +164,11 @@ def api_get_post(pid):
         post = _post_row(cur, pid, user["id"])
         cur.execute(
             "SELECT c.id, c.body, c.created_at, u.id, u.username, u.plan,"
-            " u.display_icon, u.display_color, u.display_font"
+            " up.customization->>'icon' AS a_icon,"
+            " up.customization->>'name_color' AS a_color,"
+            " up.customization->>'name_font' AS a_font"
             " FROM comments c JOIN users u ON u.id = c.author_id"
+            " LEFT JOIN user_profiles up ON up.user_id = u.id"
             " WHERE c.post_id = %s ORDER BY c.id ASC",
             (pid,),
         )
